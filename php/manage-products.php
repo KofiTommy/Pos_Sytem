@@ -111,8 +111,20 @@ try {
             $limit = 500;
         }
 
-        $countStmt = $conn->prepare('SELECT COUNT(*) AS total FROM products WHERE business_id = ?');
-        $countStmt->bind_param('i', $businessId);
+        $query = is_string($_GET['q'] ?? '') ? trim($_GET['q'] ?? '') : '';
+        $query = mb_substr($query, 0, 200);
+        $searchWhere = '';
+        $searchValues = [];
+        $searchTypes = '';
+        if ($query !== '') {
+            $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query) . '%';
+            $searchWhere = " AND (name LIKE ? ESCAPE '!' OR category LIKE ? ESCAPE '!' OR description LIKE ? ESCAPE '!' OR CAST(id AS CHAR) = ?)";
+            $searchValues = [$like, $like, $like, ltrim($query, '#')];
+            $searchTypes = 'ssss';
+        }
+        $countStmt = $conn->prepare('SELECT COUNT(*) AS total FROM products WHERE business_id = ?' . $searchWhere);
+        $countParams = array_merge([$businessId], $searchValues);
+        $countStmt->bind_param('i' . $searchTypes, ...$countParams);
         $countStmt->execute();
         $total = intval($countStmt->get_result()->fetch_assoc()['total']);
         $countStmt->close();
@@ -123,11 +135,12 @@ try {
         $stmt = $conn->prepare(
             "SELECT id, name, description, price, category, image, stock, featured, created_at
              FROM products
-             WHERE business_id = ?
+             WHERE business_id = ?{$searchWhere}
              ORDER BY created_at ASC, id ASC
              LIMIT ? OFFSET ?"
         );
-        $stmt->bind_param('iii', $businessId, $limit, $offset);
+        $params = array_merge([$businessId], $searchValues, [$limit, $offset]);
+        $stmt->bind_param('i' . $searchTypes . 'ii', ...$params);
         $stmt->execute();
         $result = $stmt->get_result();
 

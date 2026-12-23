@@ -123,6 +123,16 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                         <button id="refreshBtn" class="btn btn-outline-secondary btn-sm">Refresh</button>
                     </div>
                     <div class="card-body">
+                        <form id="productSearchForm" class="row g-2 align-items-end mb-3" role="search">
+                            <div class="col-12 col-md-8">
+                                <label for="productListSearch" class="form-label small">Search products</label>
+                                <input id="productListSearch" type="search" class="form-control" maxlength="200" placeholder="Name, category, description, or ID" aria-controls="productsTableBody">
+                            </div>
+                            <div class="col-12 col-md-4 d-flex gap-2">
+                                <button type="submit" class="btn btn-primary flex-fill">Search</button>
+                                <button id="clearProductSearch" type="button" class="btn btn-outline-secondary">Clear</button>
+                            </div>
+                        </form>
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <p id="productCount" class="text-muted small mb-0" role="status" aria-live="polite">Loading products...</p>
                             <div class="d-flex align-items-center gap-2">
@@ -231,6 +241,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
         let editModal;
         let currentProductPage = 1;
         let productLoadSequence = 0;
+        let productSearchQuery = '';
 
         function renderProductPagination(pagination) {
             currentProductPage = pagination.page;
@@ -238,7 +249,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             const start = total ? (pagination.page - 1) * pagination.per_page + 1 : 0;
             const end = Math.min(pagination.page * pagination.per_page, total);
             document.getElementById('productCount').textContent =
-                `Showing ${start}-${end} of ${total} products | Page ${pagination.page} of ${pagination.total_pages}`;
+                `Showing ${start}-${end} of ${total} ${productSearchQuery ? 'matching ' : ''}products | Page ${pagination.page} of ${pagination.total_pages}`;
             const pageButton = (page, label, disabled = false) =>
                 `<li class="page-item ${page === pagination.page && typeof label === 'number' ? 'active' : ''}"><button type="button" class="page-link" data-page="${page}" ${disabled ? 'disabled' : ''} ${page === pagination.page && typeof label === 'number' ? 'aria-current="page"' : ''}>${label}</button></li>`;
             let html = pageButton(pagination.page - 1, 'Previous', pagination.page <= 1);
@@ -278,7 +289,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             body.innerHTML = '<tr><td colspan="7" class="text-muted text-center">Loading products...</td></tr>';
             document.getElementById('productPagination').innerHTML = '';
             const limit = document.getElementById('productsPerPage').value;
-            const response = await fetch(`../../php/manage-products.php?page=${page}&limit=${limit}`, { cache: 'no-store' });
+            const response = await fetch(`../../php/manage-products.php?page=${page}&limit=${limit}&q=${encodeURIComponent(productSearchQuery)}`, { cache: 'no-store' });
             const data = await response.json();
             if (sequence !== productLoadSequence) return;
 
@@ -293,7 +304,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             renderProductPagination(data.pagination);
 
             if (!products.length) {
-                body.innerHTML = '<tr><td colspan="7" class="text-muted text-center">No products found.</td></tr>';
+                body.innerHTML = `<tr><td colspan="7" class="text-muted text-center">${productSearchQuery ? 'No products match your search. Try another term or click Clear.' : 'No products found.'}</td></tr>`;
                 return;
             }
 
@@ -448,6 +459,19 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
         }
 
         document.getElementById('addProductForm').addEventListener('submit', createProduct);
+        document.getElementById('productSearchForm').addEventListener('submit', event => {
+            event.preventDefault();
+            productSearchQuery = document.getElementById('productListSearch').value.trim();
+            loadProducts(1).catch(error => showFormAlert(error.message, 'danger'));
+        });
+        document.getElementById('clearProductSearch').addEventListener('click', () => {
+            document.getElementById('productListSearch').value = '';
+            productSearchQuery = '';
+            loadProducts(1).catch(error => showFormAlert(error.message, 'danger'));
+        });
+        document.getElementById('productListSearch').addEventListener('search', event => {
+            if (event.target.value === '') document.getElementById('clearProductSearch').click();
+        });
         document.getElementById('productPagination').addEventListener('click', event => {
             const button = event.target.closest('button[data-page]');
             if (!button || button.disabled) return;
