@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/business-features.php';
 include_once __DIR__ . '/compliance-tracking.php';
 
 function payment_settings_crypto_key(): string {
@@ -345,6 +346,7 @@ function append_payment_note(string $notes, string $reference): string {
 }
 
 function finalize_paystack_intent(mysqli $conn, string $reference, array $verifiedData, int $expectedBusinessId = 0): array {
+    ensure_business_features_schema($conn);
     ensure_payment_schema($conn);
     ensure_phase3_tracking_schema($conn);
 
@@ -486,6 +488,7 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
         $orderStmt->execute();
         $orderId = intval($conn->insert_id);
         $orderStmt->close();
+        link_order_customer($conn,$businessId,$orderId,$customerName,$customerEmail,$customerPhone);
 
         $itemStmt = $conn->prepare("INSERT INTO order_items (order_id, business_id, product_id, product_name, quantity, price) VALUES (?, ?, ?, ?, ?, ?)");
         $stockStmt = $conn->prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND business_id = ?");

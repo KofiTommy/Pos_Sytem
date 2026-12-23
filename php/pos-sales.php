@@ -7,6 +7,7 @@ include 'payment-schema.php';
 include 'staff-tracking-schema.php';
 include 'tenant-context.php';
 include_once __DIR__ . '/compliance-tracking.php';
+include_once __DIR__ . '/business-features.php';
 
 function respond($success, $message = '', $extra = []) {
     echo json_encode(array_merge([
@@ -44,6 +45,7 @@ try {
     ensure_staff_tracking_schema($conn);
     ensure_multitenant_schema($conn);
     ensure_phase3_tracking_schema($conn);
+    ensure_business_features_schema($conn);
     $businessId = current_business_id();
     if ($businessId <= 0) {
         throw new Exception('Invalid business context. Please sign in again.');
@@ -83,11 +85,12 @@ try {
             respond(false, 'Invalid status');
         }
 
+        $conn->begin_transaction();
         $currentStmt = $conn->prepare(
             "SELECT id, customer_name, status, payment_status, payment_method, notes
              FROM orders
              WHERE id = ? AND business_id = ?
-             LIMIT 1"
+             LIMIT 1 FOR UPDATE"
         );
         $currentStmt->bind_param('ii', $orderId, $businessId);
         $currentStmt->execute();
@@ -96,6 +99,11 @@ try {
         if (!$current) {
             respond(false, 'Sale not found');
         }
+        if($status==='refunded'&&$current['status']!=='refunded')respond(false,'Use the Returns page to record refunded quantities and payment confirmation.');
+        if($current['payment_status']==='refunded'&&$status!==$current['status'])respond(false,'A refunded order cannot be marked paid again.');
+        $returnCheck=$conn->prepare("SELECT COUNT(*) AS total FROM sale_returns WHERE order_id=? AND business_id=? AND status='requested'");
+        $returnCheck->bind_param('ii',$orderId,$businessId);$returnCheck->execute();$pendingReturns=intval($returnCheck->get_result()->fetch_assoc()['total']);$returnCheck->close();
+        if($pendingReturns&&$status!==$current['status'])respond(false,'Complete or cancel pending returns before changing this order status.');
         if (($current['status'] === 'paid_attention' && $status !== 'paid_attention')
             || ($current['status'] !== 'paid_attention' && $status === 'paid_attention')) {
             respond(false, 'Use Allocate Stock for a paid order needing fulfilment. Contact the customer separately if a refund is required.');
@@ -133,6 +141,7 @@ try {
             $actorUsername
         );
 
+        $conn->commit();
         respond(true, 'Sale updated successfully');
     }
 
@@ -165,6 +174,9 @@ try {
                 throw new Exception('Sale not found');
             }
             if ($order['payment_method'] === 'paystack') throw new Exception('Gateway orders must be retained for payment reconciliation.');
+            $returnCheck=$conn->prepare('SELECT COUNT(*) AS total FROM sale_returns WHERE order_id=? AND business_id=?');
+            $returnCheck->bind_param('ii',$orderId,$businessId);$returnCheck->execute();$hasReturns=intval($returnCheck->get_result()->fetch_assoc()['total']);$returnCheck->close();
+            if($hasReturns)throw new RuntimeException('Orders with returns must be retained for reconciliation.');
 
             $itemsStmt = $conn->prepare("SELECT product_id, product_name, quantity FROM order_items WHERE order_id = ? AND business_id = ?");
             $itemsStmt->bind_param('ii', $orderId, $businessId);
@@ -250,7 +262,7 @@ try {
     $orderId = isset($_GET['order_id']) ? intval($_GET['order_id']) : 0;
 
     if ($orderId > 0) {
-        $orderStmt = $conn->prepare("SELECT id, customer_name, subtotal, tax, shipping, total, status, payment_method, payment_status, payment_reference, staff_user_id, staff_username, notes, created_at
+        $orderStmt = $conn->prepare("SELECT id, customer_name, subtotal, tax, shipping, total, refunded_amount, status, payment_method, payment_status, payment_reference, staff_user_id, staff_username, notes, created_at
                                      FROM orders
                                      WHERE id = ? AND business_id = ?");
         $orderStmt->bind_param('ii', $orderId, $businessId);
@@ -263,7 +275,7 @@ try {
             throw new Exception('Sale not found');
         }
 
-        $itemStmt = $conn->prepare("SELECT product_id, product_name, quantity, price
+        $itemStmt = $conn->prepare("SELECT id, product_id, product_name, quantity, price
                                     FROM order_items
                                     WHERE order_id = ? AND business_id = ?");
         $itemStmt->bind_param('ii', $orderId, $businessId);
@@ -346,7 +358,7 @@ try {
     }
     $stmt->close();
 
-    $sumStmt = $conn->prepare("SELECT COUNT(*) AS orders_count, COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS gross_total
+    $sumStmt = $conn->prepare("SELECT COUNT(*) AS orders_count, COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN GREATEST(total - refunded_amount, 0) ELSE 0 END), 0) AS gross_total
                                FROM orders
                                WHERE business_id = ? AND created_at >= ? AND created_at < ?{$attentionFilter}");
     $sumStmt->bind_param('iss', $businessId, $rangeStart, $rangeEnd);
@@ -363,6 +375,7 @@ try {
         'summary' => $summary
     ]);
 } catch (Exception $e) {
+    $conn->rollback();
     http_response_code(500);
     error_log('pos-sales.php: ' . $e->getMessage());
     respond(false, 'Unable to process sales request right now.');

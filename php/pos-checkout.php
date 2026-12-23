@@ -10,6 +10,7 @@ include_once __DIR__ . '/compliance-tracking.php';
 include_once __DIR__ . '/customer-phone.php';
 include_once __DIR__ . '/checkout-items.php';
 include_once __DIR__ . '/checkout-requests.php';
+include_once __DIR__ . '/business-features.php';
 
 function clean_text_input($value, $maxLen = 255) {
     $text = trim(strip_tags((string)$value));
@@ -24,6 +25,7 @@ try {
     ensure_staff_tracking_schema($conn);
     ensure_multitenant_schema($conn);
     ensure_phase3_tracking_schema($conn);
+    ensure_business_features_schema($conn);
     $businessId = current_business_id();
     if ($businessId <= 0) {
         throw new Exception('Invalid business context. Please sign in again.');
@@ -180,6 +182,7 @@ try {
         $orderStmt->execute();
         $orderId = $conn->insert_id;
         $orderStmt->close();
+        link_order_customer($conn,$businessId,intval($orderId),$customerName,$customerEmail,$customerPhone);
 
         $itemStmt = $conn->prepare("INSERT INTO order_items (order_id, business_id, product_id, product_name, quantity, price) VALUES (?, ?, ?, ?, ?, ?)");
         $stockStmt = $conn->prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND business_id = ?");

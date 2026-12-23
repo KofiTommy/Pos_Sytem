@@ -62,6 +62,21 @@ function clean_filter_text($value, int $max = 60): string {
     return $text;
 }
 
+function audit_page(int $total, int $limit, string $key): array {
+    $pages = max(1, intval(ceil($total / $limit)));
+    $page = min($pages, max(1, intval($_GET[$key . '_page'] ?? 1)));
+    return ['page' => $page, 'per_page' => $limit, 'total' => $total, 'total_pages' => $pages, 'offset' => ($page - 1) * $limit];
+}
+
+function audit_filtered_count(mysqli $conn, string $sql, string $types, array $values): int {
+    $stmt = $conn->prepare($sql);
+    bind_dynamic_params($stmt, $types, $values);
+    $stmt->execute();
+    $total = intval($stmt->get_result()->fetch_row()[0]);
+    $stmt->close();
+    return $total;
+}
+
 try {
     if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
         respond(false, 'Method not allowed.', [], 405);
@@ -133,6 +148,7 @@ try {
         $eventValues[] = $entityTypeFilter;
     }
 
+    $eventsPage = audit_page(audit_filtered_count($conn, 'SELECT COUNT(*) FROM business_audit_log ' . $eventWhere, $eventTypes, $eventValues), $limitEvents, 'events');
     $eventListSql =
         "SELECT
             id,
@@ -148,10 +164,11 @@ try {
          FROM business_audit_log
          " . $eventWhere . "
          ORDER BY id DESC
-         LIMIT ?";
-    $eventListTypes = $eventTypes . 'i';
+         LIMIT ? OFFSET ?";
+    $eventListTypes = $eventTypes . 'ii';
     $eventListValues = $eventValues;
     $eventListValues[] = $limitEvents;
+    $eventListValues[] = $eventsPage['offset'];
     $eventListStmt = $conn->prepare($eventListSql);
     bind_dynamic_params($eventListStmt, $eventListTypes, $eventListValues);
     $eventListStmt->execute();
@@ -196,6 +213,7 @@ try {
         $inventoryValues[] = '%' . $inventoryTypeFilter . '%';
     }
 
+    $inventoryPage = audit_page(audit_filtered_count($conn, 'SELECT COUNT(*) FROM inventory_adjustments ia ' . $inventoryWhere, $inventoryTypes, $inventoryValues), $limitInventory, 'inventory');
     $inventoryListSql =
         "SELECT
             ia.id,
@@ -214,10 +232,11 @@ try {
          LEFT JOIN products p ON p.id = ia.product_id AND p.business_id = ia.business_id
          " . $inventoryWhere . "
          ORDER BY ia.id DESC
-         LIMIT ?";
-    $inventoryListTypes = $inventoryTypes . 'i';
+         LIMIT ? OFFSET ?";
+    $inventoryListTypes = $inventoryTypes . 'ii';
     $inventoryListValues = $inventoryValues;
     $inventoryListValues[] = $limitInventory;
+    $inventoryListValues[] = $inventoryPage['offset'];
     $inventoryListStmt = $conn->prepare($inventoryListSql);
     bind_dynamic_params($inventoryListStmt, $inventoryListTypes, $inventoryListValues);
     $inventoryListStmt->execute();
@@ -247,6 +266,7 @@ try {
         'variance_total' => 0.0
     ];
     $recentClosures = [];
+    $closuresPage = audit_page(0, 25, 'closures');
     if ($hasCashClosuresTable) {
         $cashSummaryStmt = $conn->prepare(
             "SELECT
@@ -260,7 +280,8 @@ try {
         $cashSummary = $cashSummaryStmt->get_result()->fetch_assoc() ?: $cashSummary;
         $cashSummaryStmt->close();
 
-        $closureLimit = 30;
+        $closureLimit = max(1, min(500, intval($_GET['limit_closures'] ?? 25)));
+        $closuresPage = audit_page(intval($cashSummary['closures_count'] ?? 0), $closureLimit, 'closures');
         $recentClosuresStmt = $conn->prepare(
             "SELECT
                 id,
@@ -274,9 +295,9 @@ try {
              FROM cash_closures
              WHERE business_id = ? AND closure_date >= ? AND closure_date <= ?
              ORDER BY closure_date DESC, id DESC
-             LIMIT ?"
+             LIMIT ? OFFSET ?"
         );
-        $recentClosuresStmt->bind_param('issi', $businessId, $fromSql, $toSql, $closureLimit);
+        $recentClosuresStmt->bind_param('issii', $businessId, $fromSql, $toSql, $closureLimit, $closuresPage['offset']);
         $recentClosuresStmt->execute();
         $recentClosuresResult = $recentClosuresStmt->get_result();
         while ($row = $recentClosuresResult->fetch_assoc()) {
@@ -304,6 +325,7 @@ try {
             'variance_total' => round(floatval($cashSummary['variance_total'] ?? 0), 2)
         ],
         'events' => $events,
+        'pagination' => ['events' => $eventsPage, 'inventory' => $inventoryPage, 'closures' => $closuresPage],
         'inventory_adjustments' => $inventoryAdjustments,
         'recent_cash_closures' => $recentClosures,
         'has_cash_closures_table' => $hasCashClosuresTable

@@ -195,171 +195,38 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             }
         }
     </style>
+    <link rel="stylesheet" href="../../css/admin-workspace.css?v=20261223-2">
+    <script src="../../js/admin-workspace.js?v=20261223-2" defer></script>
+    <script src="../../js/admin-notifications.js?v=20261223-1" defer></script>
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="dashboard.php">
-                <img src="../../assets/images/CediTill.png" class="platform-logo" alt="CediTill">
-                <i class="fas fa-chart-pie"></i> Admin Analytics
-            </a>
-            <button class="btn btn-outline-secondary btn-sm ms-auto position-relative d-lg-none" type="button"
-                data-bs-toggle="offcanvas" data-bs-target="#ownerMobileNav" aria-controls="ownerMobileNav">
-                <i class="fas fa-bars"></i> Menu
-                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" data-notif-total>0</span>
-            </button>
-            <div class="ms-auto d-none d-lg-flex owner-desktop-nav admin-actions">
-                <div class="owner-desktop-primary">
-                    <a href="pos.php" class="btn btn-primary btn-sm"><i class="fas fa-cash-register me-1"></i>New Sale</a>
-                    <a href="sales.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-chart-line me-1"></i>Sales</a>
-                    <a href="manage-products.php" class="btn btn-outline-success btn-sm"><i class="fas fa-boxes me-1"></i>Products</a>
-                    <a href="#clientMessagesSection" class="btn btn-outline-info btn-sm"><i class="fas fa-envelope me-1"></i>Messages</a>
-                </div>
-                <div class="dropdown">
-                    <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        More
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><a class="dropdown-item" href="dashboard.php">Dashboard</a></li>
-                        <li><a class="dropdown-item" href="operations-alerts.php">Ops Alerts</a></li>
-                        <li><a class="dropdown-item" href="support.php">CediTill Support</a></li>
-                        <li><a class="dropdown-item" href="business-settings.php">Business Info</a></li>
-                        <li><a class="dropdown-item" href="payment-settings.php">Payment Settings</a></li>
-                        <li><a class="dropdown-item" href="users.php">Manage Staff</a></li>
-                        <li><a class="dropdown-item" href="cash-closures.php">Cash Closures</a></li>
-                        <li><a class="dropdown-item" href="audit-trail.php">Audit Trail</a></li>
-                    </ul>
-                </div>
-                <a href="<?php echo htmlspecialchars($tenantStorefrontUrl); ?>" class="btn btn-outline-dark btn-sm"><i class="fas fa-store me-1"></i>Storefront</a>
-                <span class="badge bg-warning text-dark align-self-center text-uppercase"><?php echo htmlspecialchars($currentRole); ?></span>
-                <div class="dropdown">
-                    <button class="btn btn-outline-secondary btn-sm position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
-                        <i class="fas fa-bell"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" data-notif-total>0</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li class="dropdown-header">Notifications</li>
-                        <li>
-                            <a class="dropdown-item d-flex justify-content-between align-items-center" href="sales.php">
-                                Pending Orders
-                                <span class="badge bg-warning text-dark" data-pending-orders>0</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item d-flex justify-content-between align-items-center" href="#clientMessagesSection">
-                                New Messages
-                                <span class="badge bg-primary" data-new-messages>0</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <a href="../../php/logout.php" class="btn btn-danger btn-sm">Logout</a>
+<body class="admin-shell">
+    <?php require __DIR__ . '/../../php/admin-navigation.php'; ?>
+
+    <main id="workspaceContent" tabindex="-1" class="container dashboard-shell">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <p class="small text-muted mb-1">Welcome back, <?php echo htmlspecialchars($_SESSION['username']); ?></p>
+                <h2 class="h3 fw-bold mb-1">Your store at a glance</h2>
+                <p class="text-muted mb-0">Today's results and the next things to take care of.</p>
             </div>
+            <span class="small text-muted" id="workspaceTodayLabel"></span>
         </div>
-    </nav>
-
-    <div class="offcanvas offcanvas-end owner-mobile-nav" tabindex="-1" id="ownerMobileNav" aria-labelledby="ownerMobileNavLabel">
-        <div class="offcanvas-header">
-            <h5 class="offcanvas-title" id="ownerMobileNavLabel"><i class="fas fa-compass me-1"></i> Owner Menu</h5>
-            <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        <div class="row g-3 mb-4" aria-label="Today's overview">
+            <div class="col-12 col-md-4"><div class="workspace-daily-card"><p>Paid revenue today</p><strong id="todayRevenue">Loading...</strong><small>Confirmed payments only</small></div></div>
+            <div class="col-6 col-md-4"><div class="workspace-daily-card"><p>Orders today</p><strong id="todayOrderCount">-</strong><small>All payment methods</small></div></div>
+            <div class="col-6 col-md-4"><div class="workspace-daily-card"><p>Products running low</p><strong id="todayLowStock">-</strong><small id="todayStockThreshold">Watchlist threshold: 5</small></div></div>
         </div>
-        <div class="offcanvas-body">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="badge bg-warning text-dark text-uppercase"><?php echo htmlspecialchars($currentRole); ?></span>
-                <span class="small text-muted">Quick navigation</span>
-            </div>
-            <div class="owner-mobile-summary mb-3">
-                <a href="sales.php" class="d-flex justify-content-between align-items-center text-decoration-none text-reset mb-2">
-                    <span class="small fw-semibold">Pending Orders</span>
-                    <span class="badge bg-warning text-dark" data-pending-orders>0</span>
-                </a>
-                <a href="#clientMessagesSection" class="d-flex justify-content-between align-items-center text-decoration-none text-reset">
-                    <span class="small fw-semibold">New Messages</span>
-                    <span class="badge bg-primary" data-new-messages>0</span>
-                </a>
-            </div>
-
-            <p class="small text-muted mb-2">Operations</p>
-            <div class="list-group mb-3">
-                <a href="dashboard.php" class="list-group-item list-group-item-action active">
-                    <i class="fas fa-chart-pie me-2"></i>Dashboard
-                </a>
-                <a href="pos.php" class="list-group-item list-group-item-action">
-                    <i class="fas fa-cash-register me-2"></i>New Sale (POS)
-                </a>
-                <a href="sales.php" class="list-group-item list-group-item-action">
-                    <i class="fas fa-chart-line me-2"></i>Sales History
-                </a>
-                <a href="manage-products.php" class="list-group-item list-group-item-action">
-                    <i class="fas fa-boxes me-2"></i>Manage Products
-                </a>
-                <a href="#clientMessagesSection" class="list-group-item list-group-item-action">
-                    <i class="fas fa-envelope me-2"></i>Client Messages
-                </a>
-            </div>
-
-            <details class="owner-mobile-advanced mb-3">
-                <summary><i class="fas fa-sliders me-2"></i>Advanced Tools</summary>
-                <div class="list-group mt-2">
-                    <a href="operations-alerts.php" class="list-group-item list-group-item-action">
-                        <i class="fas fa-triangle-exclamation me-2"></i>Ops Alerts
-                    </a>
-                    <a href="support.php" class="list-group-item list-group-item-action">
-                        <i class="fas fa-life-ring me-2"></i>CediTill Support
-                    </a>
-                    <a href="business-settings.php" class="list-group-item list-group-item-action">
-                        <i class="fas fa-briefcase me-2"></i>Business Info
-                    </a>
-                    <a href="payment-settings.php" class="list-group-item list-group-item-action">
-                        <i class="fas fa-shield-alt me-2"></i>Payment Settings
-                    </a>
-                    <a href="users.php" class="list-group-item list-group-item-action">
-                        <i class="fas fa-users-cog me-2"></i>Manage Staff
-                    </a>
-                    <a href="cash-closures.php" class="list-group-item list-group-item-action">
-                        <i class="fas fa-cash-register me-2"></i>Cash Closures
-                    </a>
-                    <a href="audit-trail.php" class="list-group-item list-group-item-action">
-                        <i class="fas fa-clipboard-list me-2"></i>Audit Trail
-                    </a>
-                </div>
-            </details>
-
-            <div class="d-grid gap-2">
-                <a href="<?php echo htmlspecialchars($tenantStorefrontUrl); ?>" class="btn btn-outline-dark">
-                    <i class="fas fa-store me-1"></i> View Storefront
-                </a>
-                <a href="../../php/logout.php" class="btn btn-danger">
-                    <i class="fas fa-right-from-bracket me-1"></i> Logout
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <main class="container dashboard-shell">
-        <div class="card hero-card mb-4">
-            <div class="card-body p-4 p-lg-5">
-                <div class="row align-items-center g-3">
-                    <div class="col-lg-8">
-                        <p class="mb-2 opacity-75">Welcome back, <?php echo htmlspecialchars($_SESSION['username']); ?></p>
-                        <h1 class="h3 mb-2">Business Pulse Dashboard</h1>
-                        <p class="mb-0 opacity-75">Track sales performance, product movement, and inventory risks in one view.</p>
-                    </div>
-                    <div class="col-lg-4 text-lg-end">
-                        <a href="pos.php" class="btn btn-light me-2 mb-2 mb-lg-0">
-                            <i class="fas fa-cash-register"></i> Open POS
-                        </a>
-                        <a href="manage-products.php" class="btn btn-outline-light">
-                            <i class="fas fa-boxes"></i> Products
-                        </a>
-                        <a href="business-settings.php" class="btn btn-light mt-2" title="Manage business details and delivery fee">
-                            <i class="fas fa-gear" aria-hidden="true"></i> Business Settings
-                        </a>
-                    </div>
-                </div>
-            </div>
+        <h2 class="workspace-section-title">Needs your attention</h2>
+        <div class="row g-3 mb-4" aria-label="Store tasks">
+            <div class="col-6 col-xl-3"><a href="sales.php?attention=1" class="workspace-task"><i class="fas fa-wallet" aria-hidden="true"></i><div><strong id="taskPaidOrders">-</strong><span>Paid orders to fulfil</span></div></a></div>
+            <div class="col-6 col-xl-3"><a href="#recentSalesSection" class="workspace-task"><i class="fas fa-receipt" aria-hidden="true"></i><div><strong id="taskPendingOrders">-</strong><span>Pending orders</span></div></a></div>
+            <div class="col-6 col-xl-3"><a href="#clientMessagesSection" class="workspace-task"><i class="fas fa-envelope" aria-hidden="true"></i><div><strong id="taskUnreadMessages">-</strong><span>Unread messages</span></div></a></div>
+            <div class="col-6 col-xl-3"><a href="#lowStockSection" class="workspace-task"><i class="fas fa-boxes-stacked" aria-hidden="true"></i><div><strong id="taskRestock">-</strong><span>Review stock levels</span></div></a></div>
         </div>
 
+        <details id="reportingSection" class="card workspace-activity mb-4">
+        <summary>Sales insights and reporting period</summary>
+        <div class="workspace-activity-body">
         <div class="card section-card mb-4">
             <div class="card-body">
                 <div class="row g-3 align-items-end">
@@ -513,6 +380,9 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             </div>
         </div>
 
+        </div>
+        </details>
+        <h2 class="workspace-section-title">Products and stock</h2>
         <div class="row g-4">
             <div class="col-lg-6">
                 <div class="card section-card h-100">
@@ -540,7 +410,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             <div class="col-lg-6">
                 <div class="card section-card h-100">
                     <div class="card-header">
-                        <i class="fas fa-triangle-exclamation me-2"></i>Low Stock Watchlist
+                        <span id="lowStockSection"><i class="fas fa-triangle-exclamation me-2"></i>Low Stock Watchlist</span>
                     </div>
                     <div class="card-body">
                         <div id="lowStockSummary" class="small text-muted mb-3" aria-live="polite"></div>
@@ -558,6 +428,9 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             </div>
         </div>
 
+        <details class="card workspace-activity mt-4" id="dashboardActivity">
+        <summary>Recent activity and customer feedback</summary>
+        <div class="workspace-activity-body">
         <div class="card section-card mt-4" id="recentSalesSection">
             <div id="paymentAttentionNotice" class="alert alert-warning m-3 d-none" role="status"></div>
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -566,8 +439,9 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             </div>
             <div class="card-body">
                 <form id="salesFilterForm" class="row g-2 align-items-end mb-3">
-                    <div class="col-12 col-md-6"><label for="salesSearch" class="form-label small">Find a sale</label><input id="salesSearch" class="form-control" type="search" maxlength="200" placeholder="Customer, receipt #, or staff name"></div>
+                    <div class="col-12 col-md-3"><label for="salesSearch" class="form-label small">Find a sale</label><input id="salesSearch" class="form-control" type="search" maxlength="200" placeholder="Customer, receipt #, or staff name"></div>
                     <div class="col-12 col-md-3"><label for="salesPaymentFilter" class="form-label small">Payment method</label><select id="salesPaymentFilter" class="form-select"><option value="">All methods</option></select></div>
+                    <div class="col-12 col-md-3"><label for="salesStatusFilter" class="form-label small">Order status</label><select id="salesStatusFilter" class="form-select"><option value="">All statuses</option><option value="pending">Pending</option><option value="paid">Paid</option><option value="paid_attention">Paid - Needs fulfilment</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="refunded">Refunded</option></select></div>
                     <div class="col-12 col-md-3 d-flex gap-2"><button type="submit" class="btn btn-primary flex-fill">Search</button><button type="button" class="btn btn-outline-secondary" id="clearSalesFilter">Clear</button></div>
                     <div class="col-12 small text-muted">Searches all sales for this store. Dashboard summary figures stay unchanged.</div>
                 </form>
@@ -646,6 +520,8 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 </div>
             </div>
         </div>
+        </div>
+        </details>
     </main>
 
     <div class="modal fade" id="contactMessageModal" tabindex="-1">
@@ -703,7 +579,6 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="../../js/admin-notifications.js"></script>
     <script src="../../js/api-client.js"></script>
     <script src="../../js/broadcast-notices.js?v=20260304-1"></script>
     <script>
@@ -740,6 +615,15 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
 
         function renderKpis(payload) {
             const k = payload.kpis;
+            document.getElementById('todayRevenue').textContent = formatMoney(k.sales_today);
+            document.getElementById('todayOrderCount').textContent = String(k.orders_today || 0);
+            document.getElementById('todayLowStock').textContent = String(k.low_stock_count || 0);
+            document.getElementById('todayStockThreshold').textContent = 'Watchlist threshold: ' + document.getElementById('lowStockThreshold').value;
+            document.getElementById('taskPaidOrders').textContent = String(payload.payment_attention_count || 0);
+            document.getElementById('taskPendingOrders').textContent = String(payload.pending_orders_count || 0);
+            document.getElementById('taskUnreadMessages').textContent = String((payload.contact_counts || {}).new || 0);
+            document.getElementById('taskRestock').textContent = String(k.low_stock_count || 0);
+            document.getElementById('workspaceTodayLabel').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
             document.getElementById('kpiGrossSales').textContent = formatMoney(k.gross_sales);
             document.getElementById('kpiOrders').textContent = String(k.orders_count || 0);
             document.getElementById('kpiAov').textContent = formatMoney(k.avg_order_value);
@@ -1113,7 +997,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             messages: { page: 1, limit: 5, body: 'contactMessagesRows' }
         };
         let dashboardLoadSequence = 0;
-        const dashboardFilters = { sales_q: '', sales_payment: '', messages_q: '', messages_status: '' };
+        const dashboardFilters = { sales_q: '', sales_payment: '', sales_status: '', messages_q: '', messages_status: '' };
 
         async function applyDashboardFilters(key, clear = false) {
             const previous = { ...dashboardFilters };
@@ -1126,6 +1010,10 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             }
             dashboardFilters[`${key}_q`] = document.getElementById(searchId).value.trim();
             dashboardFilters[key === 'sales' ? 'sales_payment' : 'messages_status'] = document.getElementById(selectId).value;
+            if (key === 'sales') {
+                if (clear) document.getElementById('salesStatusFilter').value = '';
+                dashboardFilters.sales_status = document.getElementById('salesStatusFilter').value;
+            }
             dashboardLists[key].page = 1;
             try { await loadDashboard(); } catch (error) {
                 Object.assign(dashboardFilters, previous);
@@ -1137,6 +1025,15 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             document.getElementById(`${key}FilterForm`).addEventListener('submit', event => { event.preventDefault(); applyDashboardFilters(key); });
         });
         document.getElementById('salesPaymentFilter').addEventListener('change', () => applyDashboardFilters('sales'));
+        document.getElementById('salesStatusFilter').addEventListener('change', () => applyDashboardFilters('sales'));
+        document.querySelector('.workspace-task[href="#recentSalesSection"]').addEventListener('click', () => {
+            document.getElementById('salesStatusFilter').value = 'pending';
+            applyDashboardFilters('sales');
+        });
+        document.querySelector('.workspace-task[href="#clientMessagesSection"]').addEventListener('click', () => {
+            document.getElementById('messagesStatusFilter').value = 'new';
+            applyDashboardFilters('messages');
+        });
         document.getElementById('messagesStatusFilter').addEventListener('change', () => applyDashboardFilters('messages'));
         document.getElementById('clearSalesFilter').addEventListener('click', () => applyDashboardFilters('sales', true));
         document.getElementById('clearMessagesFilter').addEventListener('click', () => applyDashboardFilters('messages', true));
@@ -1308,7 +1205,13 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
         });
 
         contactMessageModal = new bootstrap.Modal(document.getElementById('contactMessageModal'));
-        setupOwnerMobileNav();
+        document.getElementById('reportingSection').addEventListener('toggle', event => {
+            if (!event.target.open) return;
+            requestAnimationFrame(() => {
+                if (salesTrendChart) salesTrendChart.resize();
+                if (categoryChart) categoryChart.resize();
+            });
+        });
         setDefaultFilters();
         loadDashboard().catch((error) => alert(error.message));
     </script>

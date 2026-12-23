@@ -1,6 +1,7 @@
 <?php
 include_once __DIR__ . '/checkout-items.php';
 include_once __DIR__ . '/checkout-requests.php';
+include_once __DIR__ . '/business-features.php';
 include_once __DIR__ . '/session-bootstrap.php';
 secure_session_start();
 header('Content-Type: application/json');
@@ -91,6 +92,7 @@ try {
 
     ensure_checkout_requests_schema($conn);
     $requestId = (string)($_POST['request_id'] ?? '');
+    ensure_business_features_schema($conn);
     // Start transaction
     $conn->begin_transaction();
     
@@ -183,6 +185,7 @@ try {
         }
         
         $order_id = $conn->insert_id;
+        link_order_customer($conn,$businessId,intval($order_id),$customer_name,$customer_email,$customer_phone);
         
         // Insert order items
         $stmt->close();

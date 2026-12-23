@@ -59,114 +59,14 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             }
         }
     </style>
+    <link rel="stylesheet" href="../../css/admin-workspace.css?v=20261223-2">
+    <script src="../../js/admin-workspace.js?v=20261223-2" defer></script>
+    <script src="../../js/admin-notifications.js?v=20261223-1" defer></script>
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="<?php echo $isOwner ? 'dashboard.php' : 'pos.php'; ?>"><img src="../../assets/images/CediTill.png" class="platform-logo" alt="CediTill"><i class="fas fa-cash-register"></i> POS Terminal</a>
-            <button class="btn btn-outline-secondary btn-sm ms-auto position-relative d-lg-none" type="button"
-                data-bs-toggle="offcanvas" data-bs-target="#posMobileNav" aria-controls="posMobileNav">
-                <i class="fas fa-bars"></i> Menu
-                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" data-notif-total>0</span>
-            </button>
-            <div class="ms-auto d-none d-lg-flex gap-2 admin-actions">
-                <?php if ($isOwner): ?>
-                <a href="dashboard.php" class="btn btn-outline-info btn-sm">Dashboard</a>
-                <a href="manage-products.php" class="btn btn-outline-success btn-sm">Manage Products</a>
-                <a href="business-settings.php" class="btn btn-outline-primary btn-sm">Business Info</a>
-                <a href="payment-settings.php" class="btn btn-outline-secondary btn-sm">Payment Settings</a>
-                <a href="users.php" class="btn btn-outline-warning btn-sm">Manage Staff</a>
-                <a href="cash-closures.php" class="btn btn-outline-dark btn-sm">Cash Closures</a>
-                <a href="audit-trail.php" class="btn btn-outline-dark btn-sm">Audit Trail</a>
-                <a href="operations-alerts.php" class="btn btn-outline-danger btn-sm">Ops Alerts</a>
-                <a href="support.php" class="btn btn-outline-info btn-sm">CediTill Support</a>
-                <?php endif; ?>
-                <a href="sales.php" class="btn btn-outline-primary btn-sm">Sales History</a>
-                <a href="<?php echo htmlspecialchars($tenantStorefrontUrl); ?>" class="btn btn-outline-dark btn-sm">View Storefront</a>
-                <span class="badge bg-<?php echo $isOwner ? 'warning text-dark' : 'primary'; ?> align-self-center text-uppercase"><?php echo htmlspecialchars($currentRole); ?></span>
-                <div class="dropdown">
-                    <button class="btn btn-outline-secondary btn-sm position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
-                        <i class="fas fa-bell"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" data-notif-total>0</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li class="dropdown-header">Notifications</li>
-                        <li>
-                            <a class="dropdown-item d-flex justify-content-between align-items-center" href="sales.php">
-                                Pending Orders
-                                <span class="badge bg-warning text-dark" data-pending-orders>0</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item d-flex justify-content-between align-items-center" href="dashboard.php#clientMessagesSection">
-                                New Messages
-                                <span class="badge bg-primary" data-new-messages>0</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <a href="../../php/logout.php" class="btn btn-danger btn-sm">Logout</a>
-            </div>
-        </div>
-    </nav>
+<body class="admin-shell">
+    <?php require __DIR__ . '/../../php/admin-navigation.php'; ?>
 
-    <div class="offcanvas offcanvas-end pos-mobile-nav" tabindex="-1" id="posMobileNav" aria-labelledby="posMobileNavLabel">
-        <div class="offcanvas-header">
-            <h5 class="offcanvas-title" id="posMobileNavLabel"><i class="fas fa-cash-register me-1"></i> POS Menu</h5>
-            <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-        </div>
-        <div class="offcanvas-body">
-            <div class="pos-mobile-summary mb-3">
-                <a href="sales.php" class="d-flex justify-content-between align-items-center text-decoration-none text-reset mb-2">
-                    <span class="small fw-semibold">Pending Orders</span>
-                    <span class="badge bg-warning text-dark" data-pending-orders>0</span>
-                </a>
-                <a href="<?php echo $isOwner ? 'dashboard.php#clientMessagesSection' : 'sales.php'; ?>" class="d-flex justify-content-between align-items-center text-decoration-none text-reset">
-                    <span class="small fw-semibold">New Messages</span>
-                    <span class="badge bg-primary" data-new-messages>0</span>
-                </a>
-            </div>
-
-            <p class="small text-muted mb-2">Quick Actions</p>
-            <div class="list-group mb-3">
-                <?php if ($isOwner): ?>
-                <a href="dashboard.php" class="list-group-item list-group-item-action">
-                    <i class="fas fa-chart-pie me-2"></i>Dashboard
-                </a>
-                <?php endif; ?>
-                <a href="sales.php" class="list-group-item list-group-item-action">
-                    <i class="fas fa-chart-line me-2"></i>Sales History
-                </a>
-                <a href="<?php echo htmlspecialchars($tenantStorefrontUrl); ?>" class="list-group-item list-group-item-action">
-                    <i class="fas fa-store me-2"></i>View Storefront
-                </a>
-            </div>
-
-            <?php if ($isOwner): ?>
-            <details class="mb-3">
-                <summary class="btn btn-outline-secondary btn-sm w-100 text-start">
-                    <i class="fas fa-sliders me-2"></i>Owner Tools
-                </summary>
-                <div class="list-group mt-2">
-                    <a href="manage-products.php" class="list-group-item list-group-item-action"><i class="fas fa-boxes me-2"></i>Manage Products</a>
-                    <a href="business-settings.php" class="list-group-item list-group-item-action"><i class="fas fa-briefcase me-2"></i>Business Info</a>
-                    <a href="payment-settings.php" class="list-group-item list-group-item-action"><i class="fas fa-shield-alt me-2"></i>Payment Settings</a>
-                    <a href="users.php" class="list-group-item list-group-item-action"><i class="fas fa-users-cog me-2"></i>Manage Staff</a>
-                    <a href="cash-closures.php" class="list-group-item list-group-item-action"><i class="fas fa-cash-register me-2"></i>Cash Closures</a>
-                    <a href="audit-trail.php" class="list-group-item list-group-item-action"><i class="fas fa-clipboard-list me-2"></i>Audit Trail</a>
-                    <a href="operations-alerts.php" class="list-group-item list-group-item-action"><i class="fas fa-triangle-exclamation me-2"></i>Ops Alerts</a>
-                    <a href="support.php" class="list-group-item list-group-item-action"><i class="fas fa-life-ring me-2"></i>CediTill Support</a>
-                </div>
-            </details>
-            <?php endif; ?>
-
-            <div class="d-grid">
-                <a href="../../php/logout.php" class="btn btn-danger"><i class="fas fa-right-from-bracket me-1"></i> Logout</a>
-            </div>
-        </div>
-    </div>
-
-    <main class="container py-4">
+    <main id="workspaceContent" tabindex="-1" class="container py-4">
         <div class="alert alert-info d-flex flex-column flex-md-row gap-2 justify-content-between align-items-md-center">
             <div class="small">
                 <strong>Business code:</strong> <code><?php echo htmlspecialchars($currentBusinessCode); ?></code>
@@ -203,7 +103,10 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                     </div>
                     <div class="card-body">
                         <div class="mb-2">
-                            <label class="form-label">Customer Name</label>
+                            <label for="customerLookup" class="form-label small">Find a returning customer</label>
+                            <input id="customerLookup" type="search" class="form-control mb-2" placeholder="Search customer name, phone, or email" autocomplete="off" aria-controls="customerMatches">
+                            <div id="customerMatches" class="list-group mb-2" aria-live="polite"></div>
+                            <label for="customerName" class="form-label">Customer name</label>
                             <input id="customerName" class="form-control" value="Walk-in Customer">
                         </div>
                         <div class="mb-2">
@@ -223,7 +126,9 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                             <label class="form-label">Cash Received (optional)</label>
                             <input id="cashReceived" class="form-control" type="number" min="0" step="0.01" value="0">
                         </div>
-                        <div class="row g-2 mb-3">
+                        <details class="pos-sale-options mb-3">
+                        <summary>Sale options <span class="small text-muted">Tax and discount</span></summary>
+                        <div class="row g-2 mt-1">
                             <div class="col-6">
                                 <label class="form-label">Tax Rate (%)</label>
                                 <input id="taxRate" class="form-control" type="number" min="0" max="100" step="0.01" value="0">
@@ -233,6 +138,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                                 <input id="discountAmount" class="form-control" type="number" min="0" step="0.01" value="0">
                             </div>
                         </div>
+                        </details>
 
                         <div id="cartItems" class="mb-3 small"></div>
                         <hr>
@@ -256,7 +162,6 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../../js/business-info.js?v=20260308-1"></script>
-    <script src="../../js/admin-notifications.js"></script>
     <script src="../../js/api-client.js"></script>
     <script src="../../js/checkout-request.js?v=20261223-1"></script>
     <script src="../../js/broadcast-notices.js?v=20260304-1"></script>
@@ -269,6 +174,40 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
         let posLoadSequence = 0;
         let lastReceiptData = null;
         let checkoutInFlight = false;
+        let selectedCustomerEmail = '';
+        let customerLookupTimer;
+        let customerLookupSequence = 0;
+        const customerMatches = document.getElementById('customerMatches');
+        document.getElementById('customerLookup').addEventListener('input', event => {
+            clearTimeout(customerLookupTimer);
+            const query = event.target.value.trim();
+            const sequence = ++customerLookupSequence;
+            customerMatches.replaceChildren();
+            if (query.length < 2) return;
+            customerLookupTimer = setTimeout(async () => {
+                try {
+                    const response = await fetch(`../../php/customers.php?q=${encodeURIComponent(query)}`, {cache:'no-store'});
+                    const data = await response.json();
+                    if (sequence !== customerLookupSequence) return;
+                    if (!data.success) throw new Error('Lookup failed');
+                    if (!data.customers.length) { customerMatches.textContent = 'No saved customers match.'; return; }
+                    data.customers.forEach(customer => {
+                        const button = document.createElement('button');
+                        button.type='button';button.className='list-group-item list-group-item-action small';
+                        button.textContent=customer.name+' - '+(customer.phone||customer.email);
+                        button.addEventListener('click',()=>{
+                            document.getElementById('customerName').value=customer.name;
+                            document.getElementById('customerPhone').value=customer.phone;
+                            selectedCustomerEmail=customer.email||'';
+                            customerMatches.replaceChildren();
+                            document.getElementById('customerLookup').value='';
+                        });
+                        customerMatches.appendChild(button);
+                    });
+                } catch(error) { if(sequence===customerLookupSequence) customerMatches.textContent='Customer lookup is unavailable. You can still enter customer details below.'; }
+            },300);
+        });
+        ['customerName','customerPhone'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{selectedCustomerEmail='';}));
         const checkoutScope = <?php echo json_encode('pos:' . $currentBusinessCode . ':' . intval($_SESSION['user_id'])); ?>;
         const defaultBusinessInfo = {
             business_name: 'Mother Care',
@@ -571,6 +510,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 const payload = {
                     customer_name: document.getElementById('customerName').value.trim(),
                     customer_phone: document.getElementById('customerPhone').value.trim(),
+                    customer_email: selectedCustomerEmail || 'pos@mothercare.local',
                     payment_method: document.getElementById('paymentMethod').value,
                     cash_received: Number(document.getElementById('cashReceived').value || 0),
                     tax_rate: Number(document.getElementById('taxRate').value || 0),
@@ -613,6 +553,9 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 clearCart(false);
                 document.getElementById('customerPhone').value = '';
                 document.getElementById('customerName').value = 'Walk-in Customer';
+                selectedCustomerEmail='';
+                document.getElementById('customerLookup').value='';
+                customerMatches.replaceChildren();
                 document.getElementById('saleResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 await loadProducts();
             } finally {

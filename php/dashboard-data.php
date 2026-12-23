@@ -4,6 +4,7 @@ include 'admin-auth.php';
 require_roles_api(['owner']);
 include 'db-connection.php';
 include 'tenant-context.php';
+include_once __DIR__ . '/business-features.php';
 
 function respond($success, $message = '', $extra = []) {
     echo json_encode(array_merge([
@@ -29,6 +30,7 @@ function dashboard_pagination(mysqli $conn, int $businessId, string $table, stri
 
 try {
     ensure_multitenant_schema($conn);
+    ensure_business_features_schema($conn);
     $businessId = current_business_id();
     if ($businessId <= 0) {
         respond(false, 'Invalid business context. Please sign in again.');
@@ -71,8 +73,8 @@ try {
     $summaryStmt = $conn->prepare(
         "SELECT
             COUNT(*) AS orders_count,
-            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS gross_sales,
-            COALESCE(AVG(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total END), 0) AS avg_order_value
+            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN GREATEST(total - refunded_amount, 0) ELSE 0 END), 0) AS gross_sales,
+            COALESCE(AVG(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN GREATEST(total - refunded_amount, 0) END), 0) AS avg_order_value
          FROM orders
          WHERE business_id = ? AND created_at >= ? AND created_at < ?"
     );
@@ -87,7 +89,7 @@ try {
     $todayStmt = $conn->prepare(
         "SELECT
             COUNT(*) AS orders_today,
-            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS sales_today
+            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN GREATEST(total - refunded_amount, 0) ELSE 0 END), 0) AS sales_today
          FROM orders
          WHERE business_id = ? AND created_at >= ? AND created_at < ?"
     );
@@ -158,7 +160,7 @@ try {
         "SELECT
             DATE(created_at) AS sales_date,
             COUNT(*) AS orders_count,
-            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS gross_sales
+            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN GREATEST(total - refunded_amount, 0) ELSE 0 END), 0) AS gross_sales
          FROM orders
          WHERE business_id = ? AND created_at >= ? AND created_at < ?
          GROUP BY DATE(created_at)
@@ -178,11 +180,12 @@ try {
             oi.product_id,
             COALESCE(NULLIF(oi.product_name, ''), p.name) AS product_name,
             COALESCE(p.category, '-') AS category,
-            SUM(oi.quantity) AS units_sold,
-            SUM(oi.quantity * oi.price) AS gross_sales
+            SUM(GREATEST(oi.quantity - COALESCE(returned.quantity, 0), 0)) AS units_sold,
+            SUM(GREATEST(oi.quantity - COALESCE(returned.quantity, 0), 0) * oi.price) AS gross_sales
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id AND o.business_id = oi.business_id
          LEFT JOIN products p ON p.id = oi.product_id AND p.business_id = oi.business_id
+         LEFT JOIN (SELECT sr.business_id, ri.order_item_id, SUM(ri.quantity) AS quantity FROM sale_return_items ri JOIN sale_returns sr ON sr.id=ri.return_id WHERE sr.status='completed' GROUP BY sr.business_id, ri.order_item_id) returned ON returned.order_item_id=oi.id AND returned.business_id=oi.business_id
          WHERE o.business_id = ? AND o.created_at >= ? AND o.created_at < ? AND o.payment_status = 'paid' AND o.status NOT IN ('cancelled', 'refunded')
          GROUP BY oi.product_id, product_name, category
          ORDER BY units_sold DESC, gross_sales DESC
@@ -200,11 +203,12 @@ try {
     $categoryStmt = $conn->prepare(
         "SELECT
             COALESCE(NULLIF(p.category, ''), 'Uncategorized') AS category,
-            SUM(oi.quantity) AS units_sold,
-            SUM(oi.quantity * oi.price) AS gross_sales
+            SUM(GREATEST(oi.quantity - COALESCE(returned.quantity, 0), 0)) AS units_sold,
+            SUM(GREATEST(oi.quantity - COALESCE(returned.quantity, 0), 0) * oi.price) AS gross_sales
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id AND o.business_id = oi.business_id
          LEFT JOIN products p ON p.id = oi.product_id AND p.business_id = oi.business_id
+         LEFT JOIN (SELECT sr.business_id, ri.order_item_id, SUM(ri.quantity) AS quantity FROM sale_return_items ri JOIN sale_returns sr ON sr.id=ri.return_id WHERE sr.status='completed' GROUP BY sr.business_id, ri.order_item_id) returned ON returned.order_item_id=oi.id AND returned.business_id=oi.business_id
          WHERE o.business_id = ? AND o.created_at >= ? AND o.created_at < ? AND o.payment_status = 'paid' AND o.status NOT IN ('cancelled', 'refunded')
          GROUP BY category
          ORDER BY gross_sales DESC"
@@ -232,6 +236,12 @@ try {
         $salesWhere .= ' AND payment_method = ?';
         $salesTypes .= 's';
         $salesValues[] = $paymentFilter;
+    }
+    $salesStatus = (string)($_GET['sales_status'] ?? '');
+    if (in_array($salesStatus, ['pending', 'paid', 'processing', 'completed', 'cancelled', 'refunded', 'paid_attention'], true)) {
+        $salesWhere .= ' AND o.status = ?';
+        $salesTypes .= 's';
+        $salesValues[] = $salesStatus;
     }
     $salesPagination = dashboard_pagination($conn, $businessId, 'orders o', 'sales', $salesWhere, $salesTypes, $salesValues);
     $paymentOptionsStmt = $conn->prepare("SELECT DISTINCT payment_method FROM orders WHERE business_id = ? AND payment_method IS NOT NULL AND payment_method <> '' ORDER BY payment_method");
@@ -364,13 +374,15 @@ try {
         $recentReviewsStmt->close();
     }
 
-    $attentionStmt = $conn->prepare("SELECT COUNT(*) AS total FROM orders WHERE business_id = ? AND status = 'paid_attention' AND payment_status = 'paid'");
+    $attentionStmt = $conn->prepare("SELECT COUNT(CASE WHEN status = 'paid_attention' AND payment_status = 'paid' THEN 1 END) AS total, COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_orders FROM orders WHERE business_id = ?");
     $attentionStmt->bind_param('i', $businessId);
     $attentionStmt->execute();
-    $attentionCount = intval($attentionStmt->get_result()->fetch_assoc()['total']);
+    $attentionRow = $attentionStmt->get_result()->fetch_assoc();
+    $attentionCount = intval($attentionRow['total'] ?? 0);
     $attentionStmt->close();
     respond(true, '', [
         'payment_attention_count' => $attentionCount,
+        'pending_orders_count' => intval($attentionRow['pending_orders'] ?? 0),
         'range' => [
             'from' => $fromSql,
             'to' => $toSql

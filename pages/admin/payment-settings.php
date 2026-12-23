@@ -22,28 +22,14 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../../css/style.css">
+    <link rel="stylesheet" href="../../css/admin-workspace.css?v=20261223-2">
+    <script src="../../js/admin-workspace.js?v=20261223-2" defer></script>
+    <script src="../../js/admin-notifications.js?v=20261223-1" defer></script>
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="dashboard.php"><img src="../../assets/images/CediTill.png" class="platform-logo" alt="CediTill"><i class="fas fa-shield-alt"></i> Payment Settings</a>
-            <div class="ms-auto d-flex gap-2 admin-actions">
-                <a href="dashboard.php" class="btn btn-outline-info btn-sm">Dashboard</a>
-                <a href="pos.php" class="btn btn-outline-primary btn-sm">POS</a>
-                <a href="manage-products.php" class="btn btn-outline-success btn-sm">Manage Products</a>
-                <a href="business-settings.php" class="btn btn-outline-secondary btn-sm">Business Info</a>
-                <a href="cash-closures.php" class="btn btn-outline-dark btn-sm">Cash Closures</a>
-                <a href="audit-trail.php" class="btn btn-outline-dark btn-sm">Audit Trail</a>
-                <a href="operations-alerts.php" class="btn btn-outline-danger btn-sm">Ops Alerts</a>
-                <a href="sales.php" class="btn btn-outline-secondary btn-sm">Sales History</a>
-                <a href="<?php echo htmlspecialchars($tenantStorefrontUrl); ?>" class="btn btn-outline-dark btn-sm">View Storefront</a>
-                <span class="badge bg-warning text-dark align-self-center text-uppercase"><?php echo htmlspecialchars($currentRole); ?></span>
-                <a href="../../php/logout.php" class="btn btn-danger btn-sm">Logout</a>
-            </div>
-        </div>
-    </nav>
+<body class="admin-shell">
+    <?php require __DIR__ . '/../../php/admin-navigation.php'; ?>
 
-    <main class="container py-4">
+    <main id="workspaceContent" tabindex="-1" class="container py-4">
         <div class="row g-4">
             <div class="col-lg-8">
                 <div class="card border-0 shadow-sm">

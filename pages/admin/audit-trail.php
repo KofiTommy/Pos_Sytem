@@ -13,25 +13,29 @@ $currentRole = current_user_role();
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../../css/style.css">
+    <style>
+        .audit-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+        .audit-pager nav { display: flex; flex-wrap: wrap; gap: 4px; }
+        .audit-pager button { min-height: 40px; min-width: 40px; }
+        @media (max-width: 575px) {
+            .audit-pager nav { width: 100%; }
+            .audit-mobile-table, .audit-mobile-table tbody { display: block; width: 100%; }
+            .audit-mobile-table thead { display: none; }
+            .audit-mobile-table tr { display: block; border: 1px solid #dce7e3; border-radius: 12px; margin-bottom: 12px; padding: 10px; }
+            .audit-mobile-table td { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border: 0; padding: 7px 0; overflow-wrap: anywhere; }
+            .audit-mobile-table td[data-label]::before { content: attr(data-label); flex: 0 0 65px; color: #5f6b7a; font-size: 12px; font-weight: 600; }
+            .audit-mobile-table td > * { min-width: 0; }
+            #applyBtn, #resetBtn { min-height: 40px; }
+        }
+    </style>
+    <link rel="stylesheet" href="../../css/admin-workspace.css?v=20261223-2">
+    <script src="../../js/admin-workspace.js?v=20261223-2" defer></script>
+    <script src="../../js/admin-notifications.js?v=20261223-1" defer></script>
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="dashboard.php"><img src="../../assets/images/CediTill.png" class="platform-logo" alt="CediTill"><i class="fas fa-clipboard-list"></i> Audit Trail</a>
-            <div class="ms-auto d-flex gap-2 admin-actions">
-                <a href="dashboard.php" class="btn btn-outline-info btn-sm">Dashboard</a>
-                <a href="pos.php" class="btn btn-primary btn-sm">New Sale (POS)</a>
-                <a href="sales.php" class="btn btn-outline-secondary btn-sm">Sales History</a>
-                <a href="manage-products.php" class="btn btn-outline-success btn-sm">Manage Products</a>
-                <a href="cash-closures.php" class="btn btn-outline-dark btn-sm">Cash Closures</a>
-                <a href="operations-alerts.php" class="btn btn-outline-danger btn-sm">Ops Alerts</a>
-                <span class="badge bg-warning text-dark align-self-center text-uppercase"><?php echo htmlspecialchars($currentRole); ?></span>
-                <a href="../../php/logout.php" class="btn btn-danger btn-sm">Logout</a>
-            </div>
-        </div>
-    </nav>
+<body class="admin-shell">
+    <?php require __DIR__ . '/../../php/admin-navigation.php'; ?>
 
-    <main class="container py-4">
+    <main id="workspaceContent" tabindex="-1" class="container py-4">
         <div id="alertHost"></div>
 
         <div class="card border-0 shadow-sm mb-4">
@@ -58,7 +62,7 @@ $currentRole = current_user_role();
                         <label for="adjustmentTypeFilter" class="form-label">Adjustment Type Contains</label>
                         <input type="text" id="adjustmentTypeFilter" class="form-control" maxlength="60" placeholder="e.g. pos_sale">
                     </div>
-                    <div class="col-12 d-flex gap-2">
+                    <div class="col-12 d-flex flex-wrap gap-2">
                         <button id="applyBtn" class="btn btn-primary">Apply</button>
                         <button id="resetBtn" class="btn btn-outline-secondary">Reset</button>
                         <button id="exportEventsBtn" class="btn btn-outline-dark">Export Events CSV</button>
@@ -313,7 +317,65 @@ $currentRole = current_user_role();
             }).join('');
         }
 
+        const auditPages = {
+            events: { page: 1, limit: 25, body: 'eventsRows' },
+            inventory: { page: 1, limit: 25, body: 'inventoryRows' },
+            closures: { page: 1, limit: 25, body: 'closuresRows' }
+        };
+        let auditLoadSequence = 0;
+        let auditFilterSignature = '';
+
+        function renderAuditPagination(pagination) {
+            Object.entries(auditPages).forEach(([key, state]) => {
+                const meta = pagination[key];
+                if (!meta) return;
+                state.page = meta.page;
+                state.limit = meta.per_page;
+                const body = document.getElementById(state.body);
+                const table = body.closest('table');
+                table.classList.add('audit-mobile-table');
+                const labels = Array.from(table.querySelectorAll('th')).map(th => th.textContent.trim());
+                body.querySelectorAll('tr').forEach(row => Array.from(row.cells).forEach((cell, i) => { if (cell.colSpan === 1) cell.dataset.label = labels[i] || ''; }));
+                let pager = document.getElementById(`${key}Pager`);
+                if (!pager) {
+                    pager = document.createElement('div');
+                    pager.id = `${key}Pager`;
+                    pager.className = 'audit-pager';
+                    table.closest('.table-responsive').after(pager);
+                }
+                const start = meta.total ? (meta.page - 1) * meta.per_page + 1 : 0;
+                const button = (page, label, disabled = false) => `<button type="button" class="btn btn-sm ${page === meta.page && typeof label === 'number' ? 'btn-primary' : 'btn-outline-secondary'}" data-audit-list="${key}" data-page="${page}" ${disabled ? 'disabled' : ''} ${page === meta.page && typeof label === 'number' ? 'aria-current="page"' : ''}>${label}</button>`;
+                let buttons = button(meta.page - 1, 'Previous', meta.page <= 1);
+                const pages = new Set([1, meta.total_pages]);
+                for (let p = Math.max(1, meta.page - 1); p <= Math.min(meta.total_pages, meta.page + 1); p++) pages.add(p);
+                let previous = 0;
+                [...pages].sort((a, b) => a - b).forEach(p => {
+                    if (previous && p - previous > 1) buttons += '<span class="align-self-center">...</span>';
+                    buttons += button(p, p);
+                    previous = p;
+                });
+                buttons += button(meta.page + 1, 'Next', meta.page >= meta.total_pages);
+                pager.innerHTML = `<span class="small text-muted" role="status" aria-live="polite">Showing ${start}-${Math.min(meta.page * meta.per_page, meta.total)} of ${meta.total} | Page ${meta.page} of ${meta.total_pages}</span><label class="small d-flex gap-2 align-items-center">Per page<select class="form-select form-select-sm" data-audit-size="${key}">${[10,25,50,100].map(size => `<option value="${size}" ${size === meta.per_page ? 'selected' : ''}>${size}</option>`).join('')}</select></label><nav aria-label="${key} pages">${buttons}</nav>`;
+            });
+        }
+
+        document.addEventListener('click', event => {
+            const button = event.target.closest('button[data-audit-list]');
+            if (!button || button.disabled) return;
+            auditPages[button.dataset.auditList].page = Number(button.dataset.page);
+            button.disabled = true;
+            loadAuditTrail().finally(() => { button.disabled = false; });
+        });
+        document.addEventListener('change', event => {
+            const key = event.target.dataset.auditSize;
+            if (!key) return;
+            auditPages[key].page = 1;
+            auditPages[key].limit = Number(event.target.value);
+            loadAuditTrail();
+        });
+
         async function loadAuditTrail() {
+            const sequence = ++auditLoadSequence;
             showAlert('');
             const from = document.getElementById('fromDate').value;
             const to = document.getElementById('toDate').value;
@@ -331,17 +393,27 @@ $currentRole = current_user_role();
             }
 
             try {
+                const signature = JSON.stringify([from, to, action, entityType, adjustmentType]);
+                if (signature !== auditFilterSignature) {
+                    Object.values(auditPages).forEach(state => { state.page = 1; });
+                    auditFilterSignature = signature;
+                }
                 const params = new URLSearchParams({
                     from,
                     to,
                     action,
                     entity_type: entityType,
                     adjustment_type: adjustmentType,
-                    limit_events: '200',
-                    limit_inventory: '200'
+                    limit_events: String(auditPages.events.limit),
+                    limit_inventory: String(auditPages.inventory.limit),
+                    limit_closures: String(auditPages.closures.limit),
+                    events_page: String(auditPages.events.page),
+                    inventory_page: String(auditPages.inventory.page),
+                    closures_page: String(auditPages.closures.page)
                 });
                 const response = await fetch(`../../php/audit-trail.php?${params.toString()}`);
                 const data = await response.json();
+                if (sequence !== auditLoadSequence) return;
                 if (!data.success) {
                     throw new Error(data.message || 'Failed to load audit trail.');
                 }
@@ -350,6 +422,7 @@ $currentRole = current_user_role();
                 renderEvents(data.events || []);
                 renderInventory(data.inventory_adjustments || []);
                 renderClosures(data.recent_cash_closures || [], Boolean(data.has_cash_closures_table));
+                renderAuditPagination(data.pagination || {});
             } catch (error) {
                 showAlert(error.message || 'Failed to load audit trail.');
             }

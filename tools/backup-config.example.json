@@ -1,0 +1,10 @@
+{
+  "DB_HOST": "localhost",
+  "DB_USER": "YOUR_DATABASE_USER",
+  "DB_PASS": "YOUR_DATABASE_PASSWORD",
+  "DB_NAME": "YOUR_DATABASE_NAME",
+  "APP_ENV": "production",
+  "BACKUP_DIR": "/home/YOUR_ACCOUNT/private-backups",
+  "BACKUP_RETENTION_DAYS": 14,
+  "BACKUP_REMOTE": ""
+}

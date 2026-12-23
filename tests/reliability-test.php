@@ -16,8 +16,9 @@ function rejects(callable $operation, string $message): void {
     try { $operation(); } catch (Throwable $e) { return; }
     throw new RuntimeException($message);
 }
+ensure_business_features_schema($conn);
 // Shadows real tables for this connection; all fixture writes disappear on exit.
-foreach (['orders', 'order_items', 'products', 'payment_intents', 'users', 'businesses', 'business_audit_log', 'inventory_adjustments', 'cash_closures'] as $table) {
+foreach (['orders', 'order_items', 'products', 'payment_intents', 'users', 'businesses', 'business_audit_log', 'inventory_adjustments', 'cash_closures', 'customers', 'sale_returns', 'sale_return_items'] as $table) {
     $ddl = $conn->query("SHOW CREATE TABLE {$table}")->fetch_row()[1];
     $ddl = preg_replace('/,\n\s*CONSTRAINT[^\n]+/', '', $ddl);
     $conn->query(str_replace('CREATE TABLE', 'CREATE TEMPORARY TABLE', $ddl));

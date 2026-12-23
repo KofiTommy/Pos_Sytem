@@ -23,52 +23,14 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../../css/style.css">
+    <link rel="stylesheet" href="../../css/admin-workspace.css?v=20261223-2">
+    <script src="../../js/admin-workspace.js?v=20261223-2" defer></script>
+    <script src="../../js/admin-notifications.js?v=20261223-1" defer></script>
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="<?php echo $isOwner ? 'dashboard.php' : 'pos.php'; ?>"><img src="../../assets/images/CediTill.png" class="platform-logo" alt="CediTill"><i class="fas fa-chart-line"></i> Sales History</a>
-            <div class="ms-auto d-flex gap-2 admin-actions">
-                <a href="pos.php" class="btn btn-primary btn-sm">New Sale</a>
-                <?php if ($isOwner): ?>
-                <a href="dashboard.php" class="btn btn-outline-info btn-sm">Dashboard</a>
-                <a href="manage-products.php" class="btn btn-outline-success btn-sm">Manage Products</a>
-                <a href="business-settings.php" class="btn btn-outline-primary btn-sm">Business Info</a>
-                <a href="payment-settings.php" class="btn btn-outline-secondary btn-sm">Payment Settings</a>
-                <a href="users.php" class="btn btn-outline-warning btn-sm">Manage Staff</a>
-                <a href="cash-closures.php" class="btn btn-outline-dark btn-sm">Cash Closures</a>
-                <a href="audit-trail.php" class="btn btn-outline-dark btn-sm">Audit Trail</a>
-                <a href="operations-alerts.php" class="btn btn-outline-danger btn-sm">Ops Alerts</a>
-                <?php endif; ?>
-                <a href="<?php echo htmlspecialchars($tenantStorefrontUrl); ?>" class="btn btn-outline-dark btn-sm">View Storefront</a>
-                <span class="badge bg-<?php echo $isOwner ? 'warning text-dark' : 'primary'; ?> align-self-center text-uppercase"><?php echo htmlspecialchars($currentRole); ?></span>
-                <div class="dropdown">
-                    <button class="btn btn-outline-secondary btn-sm position-relative" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
-                        <i class="fas fa-bell"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none" data-notif-total>0</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li class="dropdown-header">Notifications</li>
-                        <li>
-                            <a class="dropdown-item d-flex justify-content-between align-items-center" href="sales.php">
-                                Pending Orders
-                                <span class="badge bg-warning text-dark" data-pending-orders>0</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item d-flex justify-content-between align-items-center" href="dashboard.php#clientMessagesSection">
-                                New Messages
-                                <span class="badge bg-primary" data-new-messages>0</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <a href="../../php/logout.php" class="btn btn-danger btn-sm">Logout</a>
-            </div>
-        </div>
-    </nav>
+<body class="admin-shell">
+    <?php require __DIR__ . '/../../php/admin-navigation.php'; ?>
 
-    <main class="container py-4">
+    <main id="workspaceContent" tabindex="-1" class="container py-4">
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body d-flex flex-wrap gap-2 align-items-end">
                 <div>
@@ -182,7 +144,6 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../../js/business-info.js?v=20260308-1"></script>
-    <script src="../../js/admin-notifications.js"></script>
     <script src="../../js/api-client.js"></script>
     <script src="../../js/broadcast-notices.js?v=20260304-1"></script>
     <script>
@@ -271,6 +232,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                         <td>
                             <div class="d-flex flex-wrap gap-1">
                                 <button class="btn btn-sm btn-outline-primary" onclick="openSale(${saleId})">View</button>
+                                ${canDeleteSales && sale.payment_status==='paid' && !['cancelled','refunded'].includes(sale.status) ? `<a class="btn btn-sm btn-outline-warning" href="returns.php?order_id=${saleId}">Return</a>` : ''}
                                 ${canDeleteSales && sale.status === 'paid_attention' ? `<button class="btn btn-sm btn-warning" onclick="allocatePaidOrder(${saleId}, this)">Allocate Stock</button>` : ''}
                                 ${canDeleteSales && String(sale.status || '') === 'pending'
                                     ? `<button class="btn btn-sm btn-success" onclick="confirmSale(${saleId})">Confirm</button>`
@@ -322,6 +284,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 <p><strong>Status:</strong> ${safeStatus}</p>
                 <p><strong>Staff:</strong> ${safeStaff}${safeStaffId > 0 ? ' (#' + safeStaffId + ')' : ''}</p>
                 <p><strong>Payment:</strong> ${safePaymentMethod} / ${safePaymentStatus}</p>
+                <p><strong>Refunded:</strong> ${asMoney(data.order.refunded_amount || 0)}</p>
                 <p><strong>Reference:</strong> ${safePaymentRef}</p>
                 <p><strong>Created:</strong> ${safeCreatedAt}</p>
                 <table class="table table-sm">

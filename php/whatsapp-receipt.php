@@ -55,6 +55,10 @@ try {
         'TOTAL: ' . receipt_money($order['total'])
     ]);
     if (!empty($order['payment_reference'])) $lines[] = 'Payment reference: ' . $order['payment_reference'];
+    if (floatval($order['refunded_amount'] ?? 0)>0) {
+        $lines[] = 'Refunded: '.receipt_money($order['refunded_amount']);
+        $lines[] = 'Net paid: '.receipt_money(max(0,floatval($order['total'])-floatval($order['refunded_amount'])));
+    }
     if (!empty($business['contact_number'])) $lines[] = 'Store contact: ' . $business['contact_number'];
     $lines[] = 'Thank you for shopping with us!';
     $phone = receipt_phone((string)($order['customer_phone'] ?? ''));

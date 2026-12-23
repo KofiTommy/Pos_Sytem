@@ -250,13 +250,15 @@ function tracking_log_inventory_adjustment(
 }
 
 function tracking_expected_cash_for_date(mysqli $conn, int $businessId, string $closureDate): float {
+    require_once __DIR__ . '/business-features.php';
+    ensure_business_features_schema($conn);
     if ($businessId <= 0 || trim($closureDate) === '') {
         return 0.0;
     }
 
     try {
         $stmt = $conn->prepare(
-            "SELECT COALESCE(SUM(total), 0) AS expected_cash
+            "SELECT COALESCE(SUM(GREATEST(total - refunded_amount, 0)), 0) AS expected_cash
              FROM orders
              WHERE business_id = ?
                AND DATE(created_at) = ?
