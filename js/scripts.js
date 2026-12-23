@@ -973,7 +973,38 @@ function buildTenantFeaturedProductCard(product, wrapperClass = 'col-md-4 mb-4')
     `;
 }
 
+let storeCollectionRequestId = 0;
+
+async function loadStoreCollection(featuredProducts) {
+    const section = document.getElementById('storeCollection');
+    if (!section) return;
+    const requestId = ++storeCollectionRequestId;
+    const tenantCode = activeTenantCode;
+    const container = document.getElementById('storeCollectionProducts');
+    section.classList.remove('d-none');
+    container.innerHTML = '<div class="col-12"><p class="text-muted">Loading more products...</p></div>';
+    document.getElementById('storeCollectionLink').href = withTenantQuery('pages/products.html');
+    try {
+        const response = await fetch(withTenantQuery('php/get-products.php?limit=18'));
+        const data = await response.json();
+        if (requestId !== storeCollectionRequestId || tenantCode !== activeTenantCode) return;
+        if (!response.ok || !data.success || !Array.isArray(data.products)) throw new Error('Unable to load collection');
+        const featuredIds = new Set((featuredProducts || []).map(product => Number(product.id)));
+        const additionalProducts = data.products.filter(product => !featuredIds.has(Number(product.id))).slice(0, 6);
+        if (!additionalProducts.length) {
+            section.classList.add('d-none');
+            container.innerHTML = '';
+            return;
+        }
+        container.innerHTML = additionalProducts.map(product => buildTenantFeaturedProductCard(product, 'col-md-6 col-lg-4 mb-4')).join('');
+    } catch (error) {
+        if (requestId !== storeCollectionRequestId || tenantCode !== activeTenantCode) return;
+        container.innerHTML = '<div class="col-12"><p class="text-muted">Explore the full collection using View All Products.</p></div>';
+    }
+}
+
 function renderTenantFeaturedProducts(container, products) {
+    loadStoreCollection(Array.isArray(products) ? products : []);
     stopFeaturedProductsAutoScroll();
     const list = Array.isArray(products) ? products : [];
     if (!list.length) {
@@ -1075,6 +1106,9 @@ function loadFeaturedProducts() {
     featuredProductsDiv.dataset.mode = requestedMode;
 
     if (!hasTenantContext) {
+        ++storeCollectionRequestId;
+        const collection = document.getElementById('storeCollection');
+        if (collection) collection.classList.add('d-none');
         featuredProductsDiv.dataset.loading = '0';
         renderDefaultFeaturedSolutions(featuredProductsDiv);
         return;

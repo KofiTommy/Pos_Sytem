@@ -111,14 +111,23 @@ try {
             $limit = 500;
         }
 
+        $countStmt = $conn->prepare('SELECT COUNT(*) AS total FROM products WHERE business_id = ?');
+        $countStmt->bind_param('i', $businessId);
+        $countStmt->execute();
+        $total = intval($countStmt->get_result()->fetch_assoc()['total']);
+        $countStmt->close();
+        $totalPages = max(1, intval(ceil($total / $limit)));
+        $page = min($totalPages, max(1, intval($_GET['page'] ?? 1)));
+        $offset = ($page - 1) * $limit;
+
         $stmt = $conn->prepare(
             "SELECT id, name, description, price, category, image, stock, featured, created_at
              FROM products
              WHERE business_id = ?
              ORDER BY created_at ASC, id ASC
-             LIMIT ?"
+             LIMIT ? OFFSET ?"
         );
-        $stmt->bind_param('ii', $businessId, $limit);
+        $stmt->bind_param('iii', $businessId, $limit, $offset);
         $stmt->execute();
         $result = $stmt->get_result();
 
@@ -128,7 +137,12 @@ try {
         }
         $stmt->close();
 
-        respond(true, '', ['products' => $products]);
+        respond(true, '', ['products' => $products, 'pagination' => [
+            'page' => $page,
+            'per_page' => $limit,
+            'total' => $total,
+            'total_pages' => $totalPages
+        ]]);
     }
 
     if ($method === 'POST') {

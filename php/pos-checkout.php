@@ -7,6 +7,7 @@ include 'payment-schema.php';
 include 'staff-tracking-schema.php';
 include 'tenant-context.php';
 include_once __DIR__ . '/compliance-tracking.php';
+include_once __DIR__ . '/customer-phone.php';
 
 function clean_text_input($value, $maxLen = 255) {
     $text = trim(strip_tags((string)$value));
@@ -42,7 +43,14 @@ try {
     }
 
     $customerEmail = clean_text_input($payload['customer_email'] ?? 'pos@mothercare.local', 160);
-    $customerPhone = clean_text_input($payload['customer_phone'] ?? 'N/A', 40);
+    $rawPhone = trim((string)($payload['customer_phone'] ?? ''));
+    $customerPhone = 'N/A';
+    if ($rawPhone !== '' && $rawPhone !== 'N/A') {
+        $customerPhone = strlen($rawPhone) <= 40 ? receipt_phone($rawPhone) : '';
+        if ($customerPhone === '') {
+            throw new Exception('Enter a valid customer phone number, using a country code for numbers outside Ghana.');
+        }
+    }
     $notes = clean_text_input($payload['notes'] ?? '', 1000);
     $paymentMethod = strtolower(clean_text_input($payload['payment_method'] ?? 'cash', 40));
     $cashReceived = isset($payload['cash_received']) ? floatval($payload['cash_received']) : 0;
@@ -218,6 +226,7 @@ try {
             'order_id' => $orderId,
             'summary' => [
                 'customer_name' => $customerName,
+                'customer_phone' => $customerPhone === 'N/A' ? '' : $customerPhone,
                 'payment_method' => $paymentMethod,
                 'tax_rate' => $taxRate,
                 'subtotal' => $subtotal,

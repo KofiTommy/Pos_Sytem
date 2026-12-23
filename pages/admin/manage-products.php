@@ -123,6 +123,17 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                         <button id="refreshBtn" class="btn btn-outline-secondary btn-sm">Refresh</button>
                     </div>
                     <div class="card-body">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <p id="productCount" class="text-muted small mb-0" role="status" aria-live="polite">Loading products...</p>
+                            <div class="d-flex align-items-center gap-2">
+                                <label for="productsPerPage" class="small text-nowrap">Per page</label>
+                                <select id="productsPerPage" class="form-select form-select-sm">
+                                    <option value="25">25</option>
+                                    <option value="50">50</option>
+                                    <option value="100">100</option>
+                                </select>
+                            </div>
+                        </div>
                         <div class="table-responsive">
                             <table class="table table-hover align-middle">
                                 <thead>
@@ -143,6 +154,9 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                                 </tbody>
                             </table>
                         </div>
+                        <nav aria-label="Product list pages" class="mt-3">
+                            <ul id="productPagination" class="pagination pagination-sm flex-wrap gap-1 mb-0"></ul>
+                        </nav>
                     </div>
                 </div>
             </div>
@@ -215,6 +229,30 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
     <script>
         let products = [];
         let editModal;
+        let currentProductPage = 1;
+        let productLoadSequence = 0;
+
+        function renderProductPagination(pagination) {
+            currentProductPage = pagination.page;
+            const total = Number(pagination.total);
+            const start = total ? (pagination.page - 1) * pagination.per_page + 1 : 0;
+            const end = Math.min(pagination.page * pagination.per_page, total);
+            document.getElementById('productCount').textContent =
+                `Showing ${start}-${end} of ${total} products | Page ${pagination.page} of ${pagination.total_pages}`;
+            const pageButton = (page, label, disabled = false) =>
+                `<li class="page-item ${page === pagination.page && typeof label === 'number' ? 'active' : ''}"><button type="button" class="page-link" data-page="${page}" ${disabled ? 'disabled' : ''} ${page === pagination.page && typeof label === 'number' ? 'aria-current="page"' : ''}>${label}</button></li>`;
+            let html = pageButton(pagination.page - 1, 'Previous', pagination.page <= 1);
+            const pages = new Set([1, pagination.total_pages]);
+            for (let page = Math.max(1, pagination.page - 2); page <= Math.min(pagination.total_pages, pagination.page + 2); page++) pages.add(page);
+            let previous = 0;
+            [...pages].sort((a, b) => a - b).forEach(page => {
+                if (previous && page - previous > 1) html += '<li class="page-item disabled"><span class="page-link">...</span></li>';
+                html += pageButton(page, page);
+                previous = page;
+            });
+            html += pageButton(pagination.page + 1, 'Next', pagination.page >= pagination.total_pages);
+            document.getElementById('productPagination').innerHTML = html;
+        }
 
         function escapeHtml(value) {
             return String(value || '')
@@ -234,18 +272,25 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             return 'GHS ' + Number(value || 0).toFixed(2);
         }
 
-        async function loadProducts() {
+        async function loadProducts(page = currentProductPage) {
+            const sequence = ++productLoadSequence;
             const body = document.getElementById('productsTableBody');
             body.innerHTML = '<tr><td colspan="7" class="text-muted text-center">Loading products...</td></tr>';
-
-            const response = await fetch('../../php/manage-products.php');
+            document.getElementById('productPagination').innerHTML = '';
+            const limit = document.getElementById('productsPerPage').value;
+            const response = await fetch(`../../php/manage-products.php?page=${page}&limit=${limit}`, { cache: 'no-store' });
             const data = await response.json();
+            if (sequence !== productLoadSequence) return;
 
             if (!data.success) {
+                products = [];
+                document.getElementById('productCount').textContent = 'Unable to load products.';
+                body.innerHTML = '<tr><td colspan="7" class="text-danger text-center">Unable to load products. Click Refresh to retry.</td></tr>';
                 throw new Error(data.message || 'Failed to load products');
             }
 
             products = data.products;
+            renderProductPagination(data.pagination);
 
             if (!products.length) {
                 body.innerHTML = '<tr><td colspan="7" class="text-muted text-center">No products found.</td></tr>';
@@ -403,6 +448,14 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
         }
 
         document.getElementById('addProductForm').addEventListener('submit', createProduct);
+        document.getElementById('productPagination').addEventListener('click', event => {
+            const button = event.target.closest('button[data-page]');
+            if (!button || button.disabled) return;
+            loadProducts(Number(button.dataset.page)).catch(error => showFormAlert(error.message, 'danger'));
+        });
+        document.getElementById('productsPerPage').addEventListener('change', () => {
+            loadProducts(1).catch(error => showFormAlert(error.message, 'danger'));
+        });
         document.getElementById('editProductForm').addEventListener('submit', updateProduct);
         document.getElementById('refreshBtn').addEventListener('click', async () => {
             try {

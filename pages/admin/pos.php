@@ -187,6 +187,11 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                             <button id="refreshBtn" class="btn btn-outline-secondary">Refresh</button>
                         </div>
                         <div id="productsGrid" class="row g-3"></div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                            <span id="posProductCount" class="small text-muted" role="status" aria-live="polite"></span>
+                            <label class="small">Per page <select id="posPageSize" class="form-select form-select-sm"><option>12</option><option>24</option><option>48</option></select></label>
+                        </div>
+                        <nav aria-label="POS product pages" class="mt-2"><div id="posPagination" class="d-flex flex-wrap gap-1"></div></nav>
                     </div>
                 </div>
             </div>
@@ -200,6 +205,11 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                         <div class="mb-2">
                             <label class="form-label">Customer Name</label>
                             <input id="customerName" class="form-control" value="Walk-in Customer">
+                        </div>
+                        <div class="mb-2">
+                            <label for="customerPhone" class="form-label">Customer WhatsApp Number (optional)</label>
+                            <input id="customerPhone" class="form-control" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" placeholder="0241234567 or +233241234567" aria-describedby="customerPhoneHelp">
+                            <div id="customerPhoneHelp" class="form-text">Use a country code for numbers outside Ghana. Ask the customer before sending a receipt.</div>
                         </div>
                         <div class="mb-2">
                             <label class="form-label">Payment Method</label>
@@ -235,6 +245,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                             <i class="fas fa-check-circle"></i> Complete Sale
                         </button>
                         <button id="clearBtn" class="btn btn-outline-danger w-100">Clear Cart</button>
+                        <button id="printReceiptBtn" type="button" class="btn btn-outline-primary w-100 mt-2" disabled>Print Last Receipt</button>
                     </div>
                 </div>
             </div>
@@ -251,6 +262,10 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
     <script>
         const cart = new Map();
         let products = [];
+        const productCache = new Map();
+        let posPage = 1;
+        let posQuery = '';
+        let posLoadSequence = 0;
         let lastReceiptData = null;
         let checkoutInFlight = false;
         const defaultBusinessInfo = {
@@ -278,7 +293,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
         }
 
         function sanitizeFilename(value) {
-            return String(value || '').replace(/[^a-zA-Z0-9._-]/g, '');
+            return String(value || '').replace(/\\/g, '/').split(/[?#]/)[0].split('/').pop().replace(/[\x00-\x1F\x7F]/g, '');
         }
 
         function elementMatches(el, selector) {
@@ -384,7 +399,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 return `
                     <div class="col-md-6 col-xl-4">
                         <div class="card h-100 product-card ${clickableClass}" data-product-id="${productId}" ${clickableAttrs}>
-                            <img src="../../php/product-image.php?name=${encodeURIComponent(safeImage)}" class="card-img-top" alt="${safeName}">
+                            <img src="../../php/product-image.php?name=${encodeURIComponent(safeImage)}" class="card-img-top" alt="${safeName}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='../../assets/images/pexels-jonathan-nenemann-12114822.jpg'">
                             <div class="card-body">
                                 <h6 class="card-title mb-1">${safeName}</h6>
                                 <p class="small text-muted mb-1">${safeCategory}</p>
@@ -402,10 +417,15 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             }).join('');
         }
 
-        async function loadProducts() {
+        async function loadProducts(page = posPage) {
+            const sequence = ++posLoadSequence;
             const query = document.getElementById('productSearch').value.trim();
-            const response = await fetch(`../../php/pos-products.php?q=${encodeURIComponent(query)}`);
+            if (query !== posQuery) page = 1;
+            posQuery = query;
+            const limit = document.getElementById('posPageSize').value;
+            const response = await fetch(`../../php/pos-products.php?q=${encodeURIComponent(query)}&page=${page}&limit=${limit}`, { cache: 'no-store' });
             const data = await response.json();
+            if (sequence !== posLoadSequence) return;
             if (!data.success) {
                 throw new Error(data.message || 'Failed to load products');
             }
@@ -417,11 +437,27 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 category: p.category,
                 image: p.image
             }));
+            products.forEach(product => productCache.set(product.id, product));
+            const pagination = data.pagination;
+            posPage = pagination.page;
+            const start = pagination.total ? (posPage - 1) * pagination.per_page + 1 : 0;
+            document.getElementById('posProductCount').textContent = `Showing ${start}-${Math.min(posPage * pagination.per_page, pagination.total)} of ${pagination.total} products | Page ${posPage} of ${pagination.total_pages}`;
+            const button = (page, label, disabled = false) => `<button type="button" class="btn btn-sm ${page === posPage && typeof label === 'number' ? 'btn-primary' : 'btn-outline-secondary'}" data-page="${page}" ${disabled ? 'disabled' : ''} ${page === posPage && typeof label === 'number' ? 'aria-current="page"' : ''}>${label}</button>`;
+            let html = button(posPage - 1, 'Previous', posPage === 1);
+            const pages = new Set([1, pagination.total_pages]);
+            for (let p = Math.max(1, posPage - 2); p <= Math.min(pagination.total_pages, posPage + 2); p++) pages.add(p);
+            let previous = 0;
+            [...pages].sort((a, b) => a - b).forEach(p => {
+                if (previous && p - previous > 1) html += '<span class="align-self-center">...</span>';
+                html += button(p, p);
+                previous = p;
+            });
+            document.getElementById('posPagination').innerHTML = html + button(posPage + 1, 'Next', posPage >= pagination.total_pages);
             renderProducts();
         }
 
         function addToCart(productId) {
-            const product = products.find((p) => p.id === Number(productId));
+            const product = productCache.get(Number(productId));
             if (!product || product.stock <= 0) return;
             const existing = cart.get(product.id);
             const currentQty = existing ? existing.quantity : 0;
@@ -440,7 +476,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             const item = cart.get(Number(productId));
             if (!item) return;
 
-            const product = products.find((p) => p.id === Number(productId));
+            const product = productCache.get(Number(productId));
             const nextQty = item.quantity + delta;
             if (nextQty <= 0) {
                 cart.delete(Number(productId));
@@ -532,6 +568,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             try {
                 const payload = {
                     customer_name: document.getElementById('customerName').value.trim(),
+                    customer_phone: document.getElementById('customerPhone').value.trim(),
                     payment_method: document.getElementById('paymentMethod').value,
                     cash_received: Number(document.getElementById('cashReceived').value || 0),
                     tax_rate: Number(document.getElementById('taxRate').value || 0),
@@ -551,6 +588,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
 
                 const summary = data.summary;
                 lastReceiptData = { orderId: data.order_id, summary: summary };
+                document.getElementById('printReceiptBtn').disabled = false;
                 document.getElementById('saleResult').innerHTML = `
                     <div class="alert alert-success border-0 shadow-sm">
                         <h5 class="mb-2">Sale Completed (Order #${data.order_id})</h5>
@@ -563,12 +601,15 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                         <p class="mb-3">Change: ${asMoney(summary.change_due)}</p>
                         <button class="btn btn-sm btn-outline-success" onclick="printLatestReceipt()">Print Receipt</button>
                         <a class="btn btn-sm btn-success ms-2" href="../../php/whatsapp-receipt.php?order_id=${Number(data.order_id)}" target="_blank" rel="noopener noreferrer"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp Receipt</a>
-                        <p class="small mt-2 mb-0">Choose the customer in WhatsApp, review the receipt, then press Send.</p>
+                        <p class="small mt-2 mb-0">${summary.customer_phone ? 'WhatsApp receipt addressed to +' + escapeHtml(summary.customer_phone) + '. Review it, then press Send.' : 'No customer number provided. Choose the customer in WhatsApp, review the receipt, then press Send.'}</p>
                         <a class="btn btn-sm btn-outline-primary ms-2" href="sales.php">View in Sales History</a>
                     </div>
                 `;
 
                 clearCart(false);
+                document.getElementById('customerPhone').value = '';
+                document.getElementById('customerName').value = 'Walk-in Customer';
+                document.getElementById('saleResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 await loadProducts();
             } finally {
                 checkoutInFlight = false;
@@ -669,30 +710,34 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 document.body.appendChild(printFrame);
             }
 
-            printFrame.onload = function () {
-                try {
-                    printFrame.contentWindow.focus();
-                    printFrame.contentWindow.print();
-                } finally {
-                    printFrame.onload = null;
-                }
-            };
-
-            const frameDoc = printFrame.contentWindow.document;
-            frameDoc.open();
-            frameDoc.write(receiptHtml);
-            frameDoc.close();
-
-            // Fallback for browsers that do not reliably fire iframe onload after document.write.
-            setTimeout(() => {
+            printFrame.onload = async function () {
+                printFrame.onload = null;
+                const frameDoc = printFrame.contentDocument;
+                await Promise.all(Array.from(frameDoc.images).map(img => img.complete ? Promise.resolve() : new Promise(resolve => {
+                    img.onload = resolve;
+                    img.onerror = resolve;
+                    setTimeout(resolve, 3000);
+                })));
                 try {
                     printFrame.contentWindow.focus();
                     printFrame.contentWindow.print();
                 } catch (error) {
                     console.error('Receipt print failed:', error);
+                    alert('Unable to open printing. Please try Print Last Receipt again.');
                 }
-            }, 120);
+            };
+            printFrame.srcdoc = receiptHtml;
         }
+
+        document.getElementById('printReceiptBtn').addEventListener('click', printLatestReceipt);
+        document.getElementById('posPagination').addEventListener('click', event => {
+            const button = event.target.closest('button[data-page]');
+            if (!button || button.disabled) return;
+            loadProducts(Number(button.dataset.page)).catch(error => alert(error.message));
+        });
+        document.getElementById('posPageSize').addEventListener('change', () => {
+            loadProducts(1).catch(error => alert(error.message));
+        });
 
         document.getElementById('searchBtn').addEventListener('click', async () => {
             try {
@@ -711,7 +756,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             }
         });
 
-        document.getElementById('clearBtn').addEventListener('click', clearCart);
+        document.getElementById('clearBtn').addEventListener('click', () => clearCart());
         document.getElementById('checkoutBtn').addEventListener('click', async () => {
             try {
                 await checkout();

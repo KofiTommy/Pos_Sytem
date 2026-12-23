@@ -1,5 +1,6 @@
 <?php
 header('Content-Type: application/json');
+header('Cache-Control: private, no-store');
 include 'admin-auth.php';
 require_roles_api(['owner', 'sales']);
 include 'db-connection.php';
@@ -14,7 +15,9 @@ function safe_text($value, $maxLength = 255) {
 }
 
 function safe_image_name($value) {
-    return preg_replace('/[^a-zA-Z0-9._-]/', '', (string)$value);
+    $raw = str_replace('\\', '/', trim((string)$value));
+    $raw = explode('?', explode('#', $raw, 2)[0], 2)[0];
+    return preg_replace('/[\x00-\x1F\x7F]/', '', basename($raw));
 }
 
 try {
@@ -33,23 +36,38 @@ try {
         $limit = 200;
     }
 
+    $like = '%' . $q . '%';
+    if ($q === '') {
+        $countStmt = $conn->prepare('SELECT COUNT(*) AS total FROM products WHERE business_id = ?');
+        $countStmt->bind_param('i', $businessId);
+    } else {
+        $countStmt = $conn->prepare('SELECT COUNT(*) AS total FROM products WHERE business_id = ? AND (name LIKE ? OR category LIKE ? OR description LIKE ?)');
+        $countStmt->bind_param('isss', $businessId, $like, $like, $like);
+    }
+    $countStmt->execute();
+    $total = intval($countStmt->get_result()->fetch_assoc()['total']);
+    $countStmt->close();
+    $totalPages = max(1, intval(ceil($total / $limit)));
+    $page = min($totalPages, max(1, intval($_GET['page'] ?? 1)));
+    $offset = ($page - 1) * $limit;
+
     if ($q !== '') {
         $like = '%' . $q . '%';
         $sql = "SELECT id, name, price, stock, category, image
                 FROM products
                 WHERE business_id = ? AND (name LIKE ? OR category LIKE ? OR description LIKE ?)
-                ORDER BY name ASC
-                LIMIT ?";
+                ORDER BY name ASC, id ASC
+                LIMIT ? OFFSET ?";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param('isssi', $businessId, $like, $like, $like, $limit);
+        $stmt->bind_param('isssii', $businessId, $like, $like, $like, $limit, $offset);
     } else {
         $sql = "SELECT id, name, price, stock, category, image
                 FROM products
                 WHERE business_id = ?
-                ORDER BY name ASC
-                LIMIT ?";
+                ORDER BY name ASC, id ASC
+                LIMIT ? OFFSET ?";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param('ii', $businessId, $limit);
+        $stmt->bind_param('iii', $businessId, $limit, $offset);
     }
 
     $stmt->execute();
@@ -88,7 +106,8 @@ try {
 
     echo json_encode([
         'success' => true,
-        'products' => $products
+        'products' => $products,
+        'pagination' => ['page' => $page, 'per_page' => $limit, 'total' => $total, 'total_pages' => $totalPages]
     ]);
 } catch (Exception $e) {
     error_log('pos-products.php: ' . $e->getMessage());
