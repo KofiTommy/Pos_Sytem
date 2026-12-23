@@ -8,6 +8,8 @@ include 'staff-tracking-schema.php';
 include 'tenant-context.php';
 include_once __DIR__ . '/compliance-tracking.php';
 include_once __DIR__ . '/customer-phone.php';
+include_once __DIR__ . '/checkout-items.php';
+include_once __DIR__ . '/checkout-requests.php';
 
 function clean_text_input($value, $maxLen = 255) {
     $text = trim(strip_tags((string)$value));
@@ -56,7 +58,7 @@ try {
     $cashReceived = isset($payload['cash_received']) ? floatval($payload['cash_received']) : 0;
     $taxRate = isset($payload['tax_rate']) ? floatval($payload['tax_rate']) : 0;
     $discountAmount = isset($payload['discount_amount']) ? floatval($payload['discount_amount']) : 0;
-    $items = isset($payload['items']) && is_array($payload['items']) ? $payload['items'] : [];
+    $items = validate_checkout_items($payload['items'] ?? []);
     $staffUserId = intval($_SESSION['user_id'] ?? 0);
     $staffUsername = trim((string)($_SESSION['username'] ?? ''));
 
@@ -73,8 +75,17 @@ try {
         throw new Exception('Invalid staff session. Please sign in again.');
     }
 
+    ensure_checkout_requests_schema($conn);
+    $requestId = (string)($payload['request_id'] ?? '');
+    $requestScope = 'pos' . $staffUserId;
     $conn->begin_transaction();
     try {
+        $previousResponse = claim_checkout_request($conn, $businessId, $requestId, $requestScope, $payload);
+        if ($previousResponse !== null) {
+            $conn->commit();
+            echo json_encode($previousResponse);
+            exit();
+        }
         $subtotal = 0.0;
         $validatedItems = [];
 
@@ -219,9 +230,7 @@ try {
             $staffUsername
         );
 
-        $conn->commit();
-
-        echo json_encode([
+        $checkoutResponse = [
             'success' => true,
             'order_id' => $orderId,
             'summary' => [
@@ -238,7 +247,10 @@ try {
                 'change_due' => ($cashReceived > 0 ? round($cashReceived - $total, 2) : 0),
                 'items' => $validatedItems
             ]
-        ]);
+        ];
+        complete_checkout_request($conn, $businessId, $requestId, $requestScope, $checkoutResponse);
+        $conn->commit();
+        echo json_encode($checkoutResponse);
     } catch (Exception $e) {
         $conn->rollback();
         throw $e;

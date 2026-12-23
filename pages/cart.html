@@ -240,6 +240,7 @@
     <script src="../js/business-info.js?v=20261002-1"></script>
     <script src="../js/broadcast-notices.js?v=20260304-1"></script>
     <script src="../js/scripts.js?v=20260807-3"></script>
+    <script src="../js/checkout-request.js?v=20261223-1"></script>
     <script>
         const PRODUCT_IMAGE_CACHE_VERSION_LOCAL = '20260302-5';
 
@@ -390,6 +391,7 @@
                 }
                 displayCart();
                 showNotification('Payment successful. Order ID: ' + data.order_id);
+                if (data.requires_attention) showError('Your payment was received, but some items need restocking. The store must confirm fulfilment or arrange a refund. Do not pay again. Order #' + data.order_id);
                 params.delete('payment');
                 params.delete('reference');
                 params.delete('trxref');
@@ -478,6 +480,18 @@
             }
 
             appendTenantToFormData(formData);
+            const codSubmit = document.querySelector('[type="submit"][form="checkoutForm"]');
+            if (codSubmit.disabled) return;
+            codSubmit.disabled = true;
+            const codScope = 'cod:' + withTenantQuery('../php/process-order.php');
+            try {
+                formData.set('cart_data', JSON.stringify(cart));
+                formData.set('request_id', checkoutRequest(codScope, Array.from(formData.entries())));
+            } catch (error) {
+                codSubmit.disabled = false;
+                showError('Checkout needs browser session storage. Enable it and try again.');
+                return;
+            }
             fetch(withTenantQuery('../php/process-order.php'), {
                 method: 'POST',
                 body: formData
@@ -485,6 +499,7 @@
                 .then(response => response.json())
                 .then(data => {
                     if (data.success) {
+                        clearCheckoutRequest(codScope);
                         showNotification('Order placed successfully! Order ID: ' + data.order_id);
                         if (typeof clearCartState === 'function') {
                             clearCartState();
@@ -506,8 +521,9 @@
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    showError('Error processing order.');
-                });
+                    showError('Error processing order. Retry with the same details to check your order safely.');
+                })
+                .finally(() => { codSubmit.disabled = false; });
         });
     </script>
 </body>

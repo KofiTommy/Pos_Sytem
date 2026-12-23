@@ -23,7 +23,7 @@ try {
     $pendingOrders = 0;
     $newMessages = 0;
 
-    $ordersStmt = $conn->prepare("SELECT COUNT(*) AS total FROM orders WHERE business_id = ? AND status = 'pending'");
+    $ordersStmt = $conn->prepare("SELECT COUNT(*) AS total FROM orders WHERE business_id = ? AND status IN ('pending', 'paid_attention')");
     $ordersStmt->bind_param('i', $businessId);
     $ordersStmt->execute();
     $ordersRow = $ordersStmt->get_result()->fetch_assoc();

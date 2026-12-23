@@ -258,6 +258,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
     <script src="../../js/business-info.js?v=20260308-1"></script>
     <script src="../../js/admin-notifications.js"></script>
     <script src="../../js/api-client.js"></script>
+    <script src="../../js/checkout-request.js?v=20261223-1"></script>
     <script src="../../js/broadcast-notices.js?v=20260304-1"></script>
     <script>
         const cart = new Map();
@@ -268,6 +269,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
         let posLoadSequence = 0;
         let lastReceiptData = null;
         let checkoutInFlight = false;
+        const checkoutScope = <?php echo json_encode('pos:' . $currentBusinessCode . ':' . intval($_SESSION['user_id'])); ?>;
         const defaultBusinessInfo = {
             business_name: 'Mother Care',
             business_email: 'info@mothercare.com',
@@ -576,6 +578,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                     items: Array.from(cart.values()).map((i) => ({ id: i.id, quantity: i.quantity }))
                 };
 
+                payload.request_id = checkoutRequest(checkoutScope, payload);
                 const response = await fetch('../../php/pos-checkout.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -587,6 +590,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 }
 
                 const summary = data.summary;
+                clearCheckoutRequest(checkoutScope);
                 lastReceiptData = { orderId: data.order_id, summary: summary };
                 document.getElementById('printReceiptBtn').disabled = false;
                 document.getElementById('saleResult').innerHTML = `

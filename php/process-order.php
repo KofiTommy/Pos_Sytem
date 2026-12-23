@@ -1,4 +1,6 @@
 <?php
+include_once __DIR__ . '/checkout-items.php';
+include_once __DIR__ . '/checkout-requests.php';
 include_once __DIR__ . '/session-bootstrap.php';
 secure_session_start();
 header('Content-Type: application/json');
@@ -85,11 +87,20 @@ try {
     if (!is_array($cart) || count($cart) > 200) {
         throw new Exception('Invalid cart payload');
     }
+    $cart = validate_checkout_items($cart);
 
+    ensure_checkout_requests_schema($conn);
+    $requestId = (string)($_POST['request_id'] ?? '');
     // Start transaction
     $conn->begin_transaction();
     
     try {
+        $previousResponse = claim_checkout_request($conn, $businessId, $requestId, 'cod', $_POST);
+        if ($previousResponse !== null) {
+            $conn->commit();
+            echo json_encode($previousResponse);
+            exit();
+        }
         // Validate product IDs and prices against DB to prevent tampering and overselling.
         $productStmt = $conn->prepare(
             "SELECT id, name, price, stock
@@ -238,13 +249,14 @@ try {
         );
         
         // Commit transaction
-        $conn->commit();
-        
-        echo json_encode([
+        $checkoutResponse = [
             'success' => true,
             'message' => 'Order placed successfully',
             'order_id' => $order_id
-        ]);
+        ];
+        complete_checkout_request($conn, $businessId, $requestId, 'cod', $checkoutResponse);
+        $conn->commit();
+        echo json_encode($checkoutResponse);
         
     } catch (Exception $e) {
         $conn->rollback();

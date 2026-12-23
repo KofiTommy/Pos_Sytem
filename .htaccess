@@ -1,11 +1,18 @@
 Options -Indexes
 
+# Database exports and backup files must never be served as website content.
+<FilesMatch "(?i)\.(sql(?:\.(?:gz|bz2|zip))?|dump|bak)$">
+    Require all denied
+</FilesMatch>
+
 <FilesMatch "^payment-config\.local(?:\.example)?\.php$">
     Require all denied
 </FilesMatch>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    RewriteRule ^(?:b/[a-z0-9-]+/)?backups(?:/|$) - [F,L,NC]
 
     # Handle API CORS preflight requests before PHP scripts enforce method checks.
     RewriteCond %{REQUEST_METHOD} =OPTIONS

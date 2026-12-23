@@ -42,7 +42,24 @@ function resolve_admin_api_method() {
 }
 
 function is_admin_authenticated() {
-    return isset($_SESSION['user_id']) && current_user_role() !== '' && current_business_id() > 0;
+    if (!isset($_SESSION['user_id']) || current_user_role() === '' || current_business_id() <= 0) return false;
+    global $conn;
+    if (!$conn instanceof mysqli) require __DIR__ . '/db-connection.php';
+    $stmt = $conn->prepare("SELECT u.username, u.role FROM users u JOIN businesses b ON b.id = u.business_id WHERE u.id = ? AND u.business_id = ? AND b.status = 'active'");
+    $userId = intval($_SESSION['user_id']);
+    $businessId = current_business_id();
+    $stmt->bind_param('ii', $userId, $businessId);
+    $stmt->execute();
+    $user = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    $role = strtolower(trim((string)($user['role'] ?? '')));
+    if ($role === 'admin') $role = 'owner';
+    if (!$user || $role !== current_user_role()) {
+        unset($_SESSION['user_id'], $_SESSION['role'], $_SESSION['username'], $_SESSION['email'], $_SESSION['is_admin']);
+        return false;
+    }
+    $_SESSION['username'] = $user['username'];
+    return true;
 }
 
 function admin_redirect_allowlist(): array {

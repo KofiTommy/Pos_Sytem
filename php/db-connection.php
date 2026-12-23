@@ -1,4 +1,6 @@
 <?php
+// Authentication may open the shared connection before the endpoint includes this file.
+if (isset($conn) && $conn instanceof mysqli) return;
 // Database connection file
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 

@@ -95,7 +95,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             <div class="col-md-6">
                 <div class="card border-0 shadow-sm">
                     <div class="card-body">
-                        <p class="text-muted mb-1">Gross Sales</p>
+                        <p class="text-muted mb-1">Paid Revenue</p>
                         <h3 id="grossSales" class="mb-0">GHS 0.00</h3>
                     </div>
                 </div>
@@ -157,6 +157,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                         <div class="mb-3">
                             <label for="editStatus" class="form-label">Status</label>
                             <select id="editStatus" class="form-select" required>
+                                <option value="paid_attention">Paid - Needs Fulfilment</option>
                                 <option value="pending">Pending</option>
                                 <option value="paid">Paid</option>
                                 <option value="processing">Processing</option>
@@ -229,6 +230,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 start_date: startDate,
                 end_date: endDate
             });
+            if (new URLSearchParams(window.location.search).get('attention') === '1') params.set('attention', '1');
             const response = await fetch(`../../php/pos-sales.php?${params.toString()}`);
             const data = await response.json();
             if (!data.success) {
@@ -248,7 +250,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 const saleId = Number(sale.id || 0);
                 const safeCustomer = escapeHtml(sale.customer_name || '');
                 const itemCount = Number(sale.item_count || 0);
-                const safeStatus = escapeHtml(sale.status || 'pending');
+                const safeStatus = escapeHtml(sale.status === 'paid_attention' ? 'Paid - Needs Fulfilment' : (sale.status || 'pending'));
                 const safeStaff = escapeHtml(sale.staff_username || 'Unassigned');
                 const safePaymentMethod = escapeHtml(sale.payment_method || 'cod');
                 const safePaymentStatus = escapeHtml(sale.payment_status || 'unpaid');
@@ -269,10 +271,11 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                         <td>
                             <div class="d-flex flex-wrap gap-1">
                                 <button class="btn btn-sm btn-outline-primary" onclick="openSale(${saleId})">View</button>
-                                ${String(sale.status || '') === 'pending'
+                                ${canDeleteSales && sale.status === 'paid_attention' ? `<button class="btn btn-sm btn-warning" onclick="allocatePaidOrder(${saleId}, this)">Allocate Stock</button>` : ''}
+                                ${canDeleteSales && String(sale.status || '') === 'pending'
                                     ? `<button class="btn btn-sm btn-success" onclick="confirmSale(${saleId})">Confirm</button>`
                                     : ''}
-                                <button class="btn btn-sm btn-outline-secondary" onclick="openEditSale(${saleId})">Edit</button>
+                                ${canDeleteSales ? `<button class="btn btn-sm btn-outline-secondary" onclick="openEditSale(${saleId})">Edit</button>` : ''}
                                 ${canDeleteSales ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteSale(${saleId})">Delete</button>` : ''}
                             </div>
                         </td>
@@ -450,6 +453,17 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             } catch (error) {
                 alert(error.message || 'Failed to print receipt');
             }
+        }
+
+        async function allocatePaidOrder(orderId, button) {
+            if (!canDeleteSales || !confirm('Allocate all stock for this paid order now? Stock will be deducted once.')) return;
+            button.disabled = true;
+            try {
+                const response = await fetch('../../php/fulfill-order.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: orderId }) });
+                const data = await response.json();
+                if (!data.success) throw new Error(data.message || 'Unable to allocate stock.');
+                await loadSales();
+            } catch (error) { alert(error.message); button.disabled = false; }
         }
 
         async function openEditSale(orderId) {

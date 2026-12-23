@@ -100,6 +100,20 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             margin-bottom: 10px;
         }
 
+        .dashboard-list-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+        .dashboard-list-pager .btn { min-width: 40px; min-height: 40px; }
+        .dashboard-list-pager nav { display: flex; flex-wrap: wrap; gap: 4px; }
+        @media (max-width: 575px) {
+            .section-card > .card-header { flex-wrap: wrap; gap: 10px; }
+            .dashboard-mobile-table, .dashboard-mobile-table tbody { display: block; width: 100%; }
+            .dashboard-mobile-table thead { display: none; }
+            .dashboard-mobile-table tr { display: block; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 12px; }
+            .dashboard-mobile-table td { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 7px 0; border: 0; overflow-wrap: anywhere; }
+            .dashboard-mobile-table td[data-label]::before { content: attr(data-label); flex: 0 0 72px; font-size: 12px; color: #5f6f82; font-weight: 600; }
+            .dashboard-mobile-table td > * { min-width: 0; }
+            .dashboard-list-pager nav { width: 100%; }
+        }
+
         .owner-mobile-nav .offcanvas-header {
             border-bottom: 1px solid #e9eff5;
         }
@@ -374,7 +388,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             <div class="col-sm-6 col-xl-3">
                 <div class="card kpi-card">
                     <div class="card-body">
-                        <p class="kpi-label">Gross Sales</p>
+                        <p class="kpi-label">Paid Revenue</p>
                         <h2 class="kpi-value" id="kpiGrossSales">GHS 0.00</h2>
                         <small class="text-muted">Selected range</small>
                     </div>
@@ -480,7 +494,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 <div class="card section-card h-100">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <span><i class="fas fa-wave-square me-2"></i>Sales Trend</span>
-                        <span class="badge bg-light text-dark mini-pill">Daily Gross Sales</span>
+                        <span class="badge bg-light text-dark mini-pill">Daily Paid Revenue</span>
                     </div>
                     <div class="card-body">
                         <canvas id="salesTrendChart" height="110"></canvas>
@@ -528,19 +542,35 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                     <div class="card-header">
                         <i class="fas fa-triangle-exclamation me-2"></i>Low Stock Watchlist
                     </div>
-                    <div class="card-body" id="lowStockList">
-                        <p class="text-muted mb-0">Loading...</p>
+                    <div class="card-body">
+                        <div id="lowStockSummary" class="small text-muted mb-3" aria-live="polite"></div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-sm-7"><input id="lowStockSearch" type="search" class="form-control form-control-sm" placeholder="Search name or category..." aria-label="Search low stock products"></div>
+                            <div class="col-sm-5"><select id="lowStockStatus" class="form-select form-select-sm" aria-label="Filter stock status"><option value="all">All low stock</option><option value="out">Out of stock</option><option value="low">Running low</option></select></div>
+                        </div>
+                        <div id="lowStockList"><p class="text-muted mb-0">Loading...</p></div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                            <span id="lowStockRange" class="small text-muted" aria-live="polite"></span>
+                            <nav aria-label="Low stock watchlist pages"><div id="lowStockPages" class="d-flex flex-wrap gap-1"></div></nav>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="card section-card mt-4" id="clientMessagesSection">
+        <div class="card section-card mt-4" id="recentSalesSection">
+            <div id="paymentAttentionNotice" class="alert alert-warning m-3 d-none" role="status"></div>
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="fas fa-receipt me-2"></i>Recent Sales</span>
                 <a href="sales.php" class="btn btn-sm btn-outline-primary">Open Sales History</a>
             </div>
             <div class="card-body">
+                <form id="salesFilterForm" class="row g-2 align-items-end mb-3">
+                    <div class="col-12 col-md-6"><label for="salesSearch" class="form-label small">Find a sale</label><input id="salesSearch" class="form-control" type="search" maxlength="200" placeholder="Customer, receipt #, or staff name"></div>
+                    <div class="col-12 col-md-3"><label for="salesPaymentFilter" class="form-label small">Payment method</label><select id="salesPaymentFilter" class="form-select"><option value="">All methods</option></select></div>
+                    <div class="col-12 col-md-3 d-flex gap-2"><button type="submit" class="btn btn-primary flex-fill">Search</button><button type="button" class="btn btn-outline-secondary" id="clearSalesFilter">Clear</button></div>
+                    <div class="col-12 small text-muted">Searches all sales for this store. Dashboard summary figures stay unchanged.</div>
+                </form>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead>
@@ -586,12 +616,17 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             </div>
         </div>
 
-        <div class="card section-card mt-4">
+        <div class="card section-card mt-4" id="clientMessagesSection">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="fas fa-envelope-open-text me-2"></i>Client Messages</span>
                 <button class="btn btn-sm btn-outline-primary" id="refreshMessagesBtn">Refresh Messages</button>
             </div>
             <div class="card-body">
+                <form id="messagesFilterForm" class="row g-2 align-items-end mb-3">
+                    <div class="col-12 col-md-6"><label for="messagesSearch" class="form-label small">Find a message</label><input id="messagesSearch" class="form-control" type="search" maxlength="200" placeholder="Name, email, or subject"></div>
+                    <div class="col-12 col-md-3"><label for="messagesStatusFilter" class="form-label small">Status</label><select id="messagesStatusFilter" class="form-select"><option value="">All statuses</option><option value="new">Unread / New</option><option value="read">Read</option><option value="replied">Replied</option><option value="closed">Closed</option></select></div>
+                    <div class="col-12 col-md-3 d-flex gap-2"><button type="submit" class="btn btn-primary flex-fill">Search</button><button type="button" class="btn btn-outline-secondary" id="clearMessagesFilter">Clear</button></div>
+                </form>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead>
@@ -740,7 +775,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
                 data: {
                     labels,
                     datasets: [{
-                        label: 'Gross Sales',
+                        label: 'Paid Revenue',
                         data: values,
                         fill: true,
                         tension: 0.35,
@@ -814,25 +849,65 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             `).join('');
         }
 
-        function renderLowStock(rows) {
-            const container = document.getElementById('lowStockList');
-            if (!rows.length) {
-                container.innerHTML = '<p class="text-success mb-0">No low stock products for the selected threshold.</p>';
-                return;
-            }
+        let lowStockRows = [];
+        let lowStockPage = 1;
 
-            container.innerHTML = rows.map((row) => `
-                <div class="stock-alert">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
+        function renderLowStock(rows) {
+            lowStockRows = rows;
+            lowStockPage = 1;
+            const outOfStock = rows.filter(row => Number(row.stock) <= 0).length;
+            document.getElementById('lowStockSummary').textContent = `${rows.length} products need attention | ${outOfStock} out of stock | ${rows.length - outOfStock} running low`;
+            renderLowStockPage();
+        }
+
+        function renderLowStockPage() {
+            const container = document.getElementById('lowStockList');
+            const query = document.getElementById('lowStockSearch').value.trim().toLowerCase();
+            const status = document.getElementById('lowStockStatus').value;
+            const rows = lowStockRows.filter(row => {
+                const matchesQuery = `${row.name || ''} ${row.category || ''}`.toLowerCase().includes(query);
+                return matchesQuery && (status === 'all' || (status === 'out' ? Number(row.stock) <= 0 : Number(row.stock) > 0));
+            });
+            const pageSize = 10;
+            const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+            lowStockPage = Math.max(1, Math.min(lowStockPage, totalPages));
+            const offset = (lowStockPage - 1) * pageSize;
+            container.innerHTML = rows.slice(offset, offset + pageSize).map((row) => `
+                <div class="stock-alert" style="border-left-color:${Number(row.stock) <= 0 ? '#dc3545' : '#d97706'}">
+                    <div class="d-flex justify-content-between align-items-center gap-3">
+                        <div style="min-width:0;overflow-wrap:anywhere">
                             <strong>${esc(row.name)}</strong><br>
                             <small class="text-muted">${esc(row.category || '-')}</small>
                         </div>
-                        <span class="badge bg-danger rounded-pill">${Number(row.stock)} left</span>
+                        <div class="text-end flex-shrink-0">
+                            <span class="badge ${Number(row.stock) <= 0 ? 'bg-danger' : 'bg-warning text-dark'} rounded-pill">${Number(row.stock) <= 0 ? 'Out of stock' : Number(row.stock) + ' left'}</span>
+                            <div class="small text-muted mt-1">${Number(row.stock) <= 0 ? 'Restock now' : 'Running low'}</div>
+                        </div>
                     </div>
                 </div>
-            `).join('');
+            `).join('') || `<p class="${lowStockRows.length ? 'text-muted' : 'text-success'} mb-0">${lowStockRows.length ? 'No products match your filters.' : 'No low stock products for the selected threshold.'}</p>`;
+            document.getElementById('lowStockRange').textContent = rows.length ? `Showing ${offset + 1}-${Math.min(offset + pageSize, rows.length)} of ${rows.length} | Page ${lowStockPage} of ${totalPages}` : '0 products';
+            const button = (page, label, disabled = false) => `<button type="button" class="btn btn-sm ${page === lowStockPage && typeof label === 'number' ? 'btn-primary' : 'btn-outline-secondary'}" data-page="${page}" ${disabled ? 'disabled' : ''} ${page === lowStockPage && typeof label === 'number' ? 'aria-current="page"' : ''}>${label}</button>`;
+            let html = button(lowStockPage - 1, 'Previous', lowStockPage <= 1);
+            const pages = new Set([1, totalPages]);
+            for (let page = Math.max(1, lowStockPage - 1); page <= Math.min(totalPages, lowStockPage + 1); page++) pages.add(page);
+            let previous = 0;
+            [...pages].sort((a, b) => a - b).forEach(page => {
+                if (previous && page - previous > 1) html += '<span class="align-self-center">...</span>';
+                html += button(page, page);
+                previous = page;
+            });
+            document.getElementById('lowStockPages').innerHTML = rows.length ? html + button(lowStockPage + 1, 'Next', lowStockPage >= totalPages) : '';
         }
+
+        document.getElementById('lowStockSearch').addEventListener('input', () => { lowStockPage = 1; renderLowStockPage(); });
+        document.getElementById('lowStockStatus').addEventListener('change', () => { lowStockPage = 1; renderLowStockPage(); });
+        document.getElementById('lowStockPages').addEventListener('click', event => {
+            const button = event.target.closest('button[data-page]');
+            if (!button || button.disabled) return;
+            lowStockPage = Number(button.dataset.page);
+            renderLowStockPage();
+        });
 
         function renderRecentSales(rows) {
             const body = document.getElementById('recentSalesRows');
@@ -844,9 +919,9 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             body.innerHTML = rows.map((row) => `
                 <tr>
                     <td>#${row.id}</td>
-                    <td>${esc(row.customer_name)}</td>
+                    <td><div>${esc(row.customer_name)}</div><small class="text-muted">Staff: ${esc(row.staff_username || 'Unassigned')}</small></td>
                     <td>${Number(row.item_count || 0)}</td>
-                    <td>${formatMoney(row.total)}</td>
+                    <td><div>${formatMoney(row.total)}</div><small class="text-muted">${esc(row.payment_method || 'Unspecified')}</small></td>
                     <td><span class="badge ${row.status === 'paid' ? 'bg-success' : 'bg-secondary'}">${esc(row.status)}</span></td>
                     <td>${esc(row.created_at)}</td>
                 </tr>
@@ -1032,19 +1107,124 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             }
         }
 
+        const dashboardLists = {
+            sales: { page: 1, limit: 5, body: 'recentSalesRows' },
+            reviews: { page: 1, limit: 5, body: 'productReviewsRows' },
+            messages: { page: 1, limit: 5, body: 'contactMessagesRows' }
+        };
+        let dashboardLoadSequence = 0;
+        const dashboardFilters = { sales_q: '', sales_payment: '', messages_q: '', messages_status: '' };
+
+        async function applyDashboardFilters(key, clear = false) {
+            const previous = { ...dashboardFilters };
+            const previousPage = dashboardLists[key].page;
+            const searchId = key === 'sales' ? 'salesSearch' : 'messagesSearch';
+            const selectId = key === 'sales' ? 'salesPaymentFilter' : 'messagesStatusFilter';
+            if (clear) {
+                document.getElementById(searchId).value = '';
+                document.getElementById(selectId).value = '';
+            }
+            dashboardFilters[`${key}_q`] = document.getElementById(searchId).value.trim();
+            dashboardFilters[key === 'sales' ? 'sales_payment' : 'messages_status'] = document.getElementById(selectId).value;
+            dashboardLists[key].page = 1;
+            try { await loadDashboard(); } catch (error) {
+                Object.assign(dashboardFilters, previous);
+                dashboardLists[key].page = previousPage;
+                alert(error.message);
+            }
+        }
+        ['sales', 'messages'].forEach(key => {
+            document.getElementById(`${key}FilterForm`).addEventListener('submit', event => { event.preventDefault(); applyDashboardFilters(key); });
+        });
+        document.getElementById('salesPaymentFilter').addEventListener('change', () => applyDashboardFilters('sales'));
+        document.getElementById('messagesStatusFilter').addEventListener('change', () => applyDashboardFilters('messages'));
+        document.getElementById('clearSalesFilter').addEventListener('click', () => applyDashboardFilters('sales', true));
+        document.getElementById('clearMessagesFilter').addEventListener('click', () => applyDashboardFilters('messages', true));
+
+        function renderDashboardPagination(pagination) {
+            Object.entries(dashboardLists).forEach(([key, state]) => {
+                const meta = pagination[key];
+                if (!meta) return;
+                state.page = meta.page;
+                state.limit = meta.per_page;
+                const body = document.getElementById(state.body);
+                const table = body.closest('table');
+                table.classList.add('dashboard-mobile-table');
+                const labels = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent.trim());
+                body.querySelectorAll('tr').forEach(row => {
+                    Array.from(row.cells).forEach((cell, index) => {
+                        if (cell.colSpan === 1) cell.dataset.label = labels[index] || '';
+                    });
+                });
+                let pager = document.getElementById(`${key}ListPager`);
+                if (!pager) {
+                    pager = document.createElement('div');
+                    pager.id = `${key}ListPager`;
+                    pager.className = 'dashboard-list-pager';
+                    table.closest('.table-responsive').after(pager);
+                }
+                const start = meta.total ? (meta.page - 1) * meta.per_page + 1 : 0;
+                const end = Math.min(meta.page * meta.per_page, meta.total);
+                const button = (page, label, disabled = false) => `<button type="button" class="btn btn-sm ${page === meta.page && typeof label === 'number' ? 'btn-primary' : 'btn-outline-secondary'}" data-list="${key}" data-list-page="${page}" ${disabled ? 'disabled' : ''} ${page === meta.page && typeof label === 'number' ? 'aria-current="page"' : ''}>${label}</button>`;
+                let buttons = button(meta.page - 1, 'Previous', meta.page <= 1);
+                const pages = new Set([1, meta.total_pages]);
+                for (let page = Math.max(1, meta.page - 1); page <= Math.min(meta.total_pages, meta.page + 1); page++) pages.add(page);
+                let previous = 0;
+                [...pages].sort((a, b) => a - b).forEach(page => {
+                    if (previous && page - previous > 1) buttons += '<span class="align-self-center">...</span>';
+                    buttons += button(page, page);
+                    previous = page;
+                });
+                buttons += button(meta.page + 1, 'Next', meta.page >= meta.total_pages);
+                pager.innerHTML = `<span class="small text-muted" role="status" aria-live="polite">Showing ${start}-${end} of ${meta.total} | Page ${meta.page} of ${meta.total_pages}</span><label class="small d-flex align-items-center gap-2">Per page<select class="form-select form-select-sm" data-list-size="${key}">${[5, 10, 25].map(size => `<option value="${size}" ${size === meta.per_page ? 'selected' : ''}>${size}</option>`).join('')}</select></label><nav aria-label="${key === 'sales' ? 'Recent sales' : key === 'reviews' ? 'Product reviews' : 'Client messages'} pages">${buttons}</nav>`;
+            });
+        }
+
+        document.addEventListener('click', async event => {
+            const button = event.target.closest('button[data-list-page]');
+            if (!button || button.disabled) return;
+            const state = dashboardLists[button.dataset.list];
+            const previous = state.page;
+            state.page = Number(button.dataset.listPage);
+            button.disabled = true;
+            try { await loadDashboard(); } catch (error) { state.page = previous; button.disabled = false; alert(error.message); }
+        });
+        document.addEventListener('change', async event => {
+            const key = event.target.dataset.listSize;
+            if (!key) return;
+            const previous = { ...dashboardLists[key] };
+            dashboardLists[key].page = 1;
+            dashboardLists[key].limit = Number(event.target.value);
+            try { await loadDashboard(); } catch (error) { Object.assign(dashboardLists[key], previous); event.target.value = previous.limit; alert(error.message); }
+        });
+
         async function loadDashboard() {
+            const sequence = ++dashboardLoadSequence;
             const from = document.getElementById('fromDate').value;
             const to = document.getElementById('toDate').value;
             const lowStock = document.getElementById('lowStockThreshold').value;
-            const url = `../../php/dashboard-data.php?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&low_stock=${encodeURIComponent(lowStock)}`;
+            const listParams = Object.entries(dashboardLists).map(([key, state]) => `${key}_page=${state.page}&${key}_limit=${state.limit}`).join('&');
+            const filterParams = new URLSearchParams(dashboardFilters).toString();
+            const url = `../../php/dashboard-data.php?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&low_stock=${encodeURIComponent(lowStock)}&${listParams}&${filterParams}`;
 
             const response = await fetch(url);
             const data = await response.json();
+            if (sequence !== dashboardLoadSequence) return;
             if (!data.success) {
                 throw new Error(data.message || 'Failed to load dashboard data');
             }
 
             renderKpis(data);
+            const attentionNotice = document.getElementById('paymentAttentionNotice');
+            const attentionCount = Number(data.payment_attention_count || 0);
+            attentionNotice.classList.toggle('d-none', attentionCount === 0);
+            attentionNotice.innerHTML = `${attentionCount} paid order(s) need stock allocation or refund follow-up. <a href="sales.php?attention=1" class="alert-link">Review paid orders needing fulfilment</a>`;
+            const paymentSelect = document.getElementById('salesPaymentFilter');
+            const selectedPayment = dashboardFilters.sales_payment;
+            const methods = new Set(data.payment_method_options || []);
+            if (selectedPayment) methods.add(selectedPayment);
+            paymentSelect.innerHTML = '<option value="">All methods</option>' + [...methods].map(method => `<option value="${esc(method)}">${esc(method.replace(/_/g, ' '))}</option>`).join('');
+            paymentSelect.value = selectedPayment;
             renderSalesTrend(data.daily_sales || []);
             renderCategoryChart(data.category_sales || []);
             renderTopProducts(data.top_products || []);
@@ -1052,6 +1232,7 @@ $tenantStorefrontUrl = $appBaseUrl . '/index.html'
             renderRecentSales(data.recent_sales || []);
             renderProductReviews(data);
             renderContactMessages(data);
+            renderDashboardPagination(data.list_pagination || {});
         }
 
         function setDefaultFilters() {

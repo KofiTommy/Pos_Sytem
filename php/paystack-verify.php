@@ -75,8 +75,14 @@ try {
     }
 
     $existingOrderId = intval($intent['order_id'] ?? 0);
-    if ($existingOrderId > 0 && in_array((string)$intent['status'], ['paid', 'fulfilled'], true)) {
+    if ($existingOrderId > 0) {
+        $orderStmt = $conn->prepare('SELECT status FROM orders WHERE id = ? AND business_id = ?');
+        $orderStmt->bind_param('ii', $existingOrderId, $businessId);
+        $orderStmt->execute();
+        $paidOrder = $orderStmt->get_result()->fetch_assoc();
+        $orderStmt->close();
         respond(true, 'Payment already verified', [
+            'requires_attention' => ($paidOrder['status'] ?? '') === 'paid_attention',
             'order_id' => $existingOrderId,
             'reference' => $reference,
             'already_processed' => true
@@ -89,7 +95,7 @@ try {
     if ($gatewayStatus !== 'success') {
         $failedStatus = in_array($gatewayStatus, ['failed', 'abandoned', 'reversed'], true) ? $gatewayStatus : 'pending';
         $respJson = json_encode($verifyResponse);
-        $updateStmt = $conn->prepare("UPDATE payment_intents SET status = ?, gateway_response = ? WHERE reference = ? AND business_id = ?");
+        $updateStmt = $conn->prepare("UPDATE payment_intents SET status = ?, gateway_response = ? WHERE reference = ? AND business_id = ? AND order_id IS NULL AND status NOT IN ('paid', 'fulfilled')");
         $updateStmt->bind_param('sssi', $failedStatus, $respJson, $reference, $businessId);
         $updateStmt->execute();
         $updateStmt->close();
@@ -100,7 +106,8 @@ try {
     respond(true, 'Payment verified successfully.', [
         'order_id' => intval($result['order_id'] ?? 0),
         'reference' => $reference,
-        'already_processed' => !empty($result['already_processed'])
+        'already_processed' => !empty($result['already_processed']),
+        'requires_attention' => !empty($result['requires_attention'])
     ]);
 } catch (Exception $e) {
     http_response_code(400);

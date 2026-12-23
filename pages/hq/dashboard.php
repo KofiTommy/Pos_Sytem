@@ -147,7 +147,7 @@ $hqActionsEnabled = hq_actions_enabled();
             </div>
             <div class="col-sm-6 col-lg-3">
                 <div class="hq-card p-3">
-                    <div class="text-muted small">Gross Sales</div>
+                    <div class="text-muted small">Order Value</div>
                     <div class="hq-kpi-value" id="kpiGrossSales">GHS 0.00</div>
                     <div class="small text-muted">Paid: <span id="kpiPaidSales">GHS 0.00</span></div>
                 </div>
@@ -1193,7 +1193,7 @@ $hqActionsEnabled = hq_actions_enabled();
                     labels,
                     datasets: [
                         {
-                            label: 'Gross Sales',
+                            label: 'Order Value',
                             data: gross,
                             borderColor: '#0f5a8a',
                             backgroundColor: 'rgba(15, 90, 138, 0.12)',

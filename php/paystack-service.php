@@ -373,10 +373,16 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
         }
 
         $existingOrderId = intval($intent['order_id'] ?? 0);
-        if ($existingOrderId > 0 && in_array((string)$intent['status'], ['paid', 'fulfilled'], true)) {
+        if ($existingOrderId > 0) {
+            $orderCheck = $conn->prepare('SELECT status FROM orders WHERE id = ? AND business_id = ?');
+            $orderCheck->bind_param('ii', $existingOrderId, $businessId);
+            $orderCheck->execute();
+            $existingOrder = $orderCheck->get_result()->fetch_assoc();
+            $orderCheck->close();
             $conn->commit();
             return [
                 'already_processed' => true,
+                'requires_attention' => ($existingOrder['status'] ?? '') === 'paid_attention',
                 'order_id' => $existingOrderId
             ];
         }
@@ -401,6 +407,8 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
         $productStmt = $conn->prepare("SELECT id, name, price, stock FROM products WHERE id = ? AND business_id = ? FOR UPDATE");
         $validatedItems = [];
         $subtotal = 0.0;
+        $needsFulfillment = false;
+        $seenProducts = [];
 
         foreach ($cart as $item) {
             $productId = isset($item['id']) ? intval($item['id']) : 0;
@@ -408,28 +416,25 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
             if ($productId <= 0 || $quantity <= 0) {
                 throw new Exception('Invalid item in stored cart.');
             }
+            if (isset($seenProducts[$productId])) throw new Exception('Duplicate product in stored payment cart.');
+            $seenProducts[$productId] = true;
 
             $productStmt->bind_param('ii', $productId, $businessId);
             $productStmt->execute();
             $product = $productStmt->get_result()->fetch_assoc();
-            if (!$product) {
-                throw new Exception('Product not found during payment finalization.');
-            }
-            if (intval($product['stock']) < $quantity) {
-                throw new Exception('Insufficient stock for ' . $product['name'] . ' during finalization.');
-            }
+            if (!$product || intval($product['stock']) < $quantity) $needsFulfillment = true;
 
             $price = floatval($item['price'] ?? 0);
             $lineTotal = $price * $quantity;
             $subtotal += $lineTotal;
 
             $validatedItems[] = [
-                'id' => intval($product['id']),
-                'name' => $product['name'],
+                'id' => $product ? intval($product['id']) : null,
+                'name' => $product['name'] ?? (string)($item['name'] ?? ('Product #' . $productId)),
                 'price' => $price,
                 'quantity' => $quantity,
-                'stock_before' => intval($product['stock']),
-                'stock_after' => intval($product['stock']) - $quantity
+                'stock_before' => intval($product['stock'] ?? 0),
+                'stock_after' => intval($product['stock'] ?? 0) - $quantity
             ];
         }
         $productStmt->close();
@@ -453,14 +458,16 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
         $city = (string)$intent['city'];
         $postalCode = (string)$intent['postal_code'];
         $notes = append_payment_note((string)($intent['notes'] ?? ''), $reference);
+        $orderStatus = $needsFulfillment ? 'paid_attention' : 'paid';
+        if ($needsFulfillment) $notes .= ' | PAYMENT RECEIVED: stock not allocated. Owner must fulfil or arrange a refund.';
 
         $orderStmt = $conn->prepare(
             "INSERT INTO orders
             (business_id, customer_name, customer_email, customer_phone, address, city, postal_code, subtotal, tax, shipping, total, notes, status, payment_method, payment_status, payment_reference, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'paystack', 'paid', ?, NOW())"
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paystack', 'paid', ?, NOW())"
         );
         $orderStmt->bind_param(
-            'issssssddddss',
+            'issssssddddsss',
             $businessId,
             $customerName,
             $customerEmail,
@@ -473,6 +480,7 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
             $shipping,
             $total,
             $notes,
+            $orderStatus,
             $reference
         );
         $orderStmt->execute();
@@ -485,6 +493,9 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
         foreach ($validatedItems as $item) {
             $itemStmt->bind_param('iiisid', $orderId, $businessId, $item['id'], $item['name'], $item['quantity'], $item['price']);
             $itemStmt->execute();
+
+            // A paid recovery order keeps every item, but reserves no partial stock.
+            if ($needsFulfillment) continue;
 
             $stockStmt->bind_param('iii', $item['quantity'], $item['id'], $businessId);
             $stockStmt->execute();
@@ -514,7 +525,7 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
             $orderId,
             [
                 'payment_reference' => $reference,
-                'status' => 'paid',
+                'status' => $orderStatus,
                 'payment_status' => 'paid',
                 'subtotal' => round($subtotal, 2),
                 'tax' => round($tax, 2),
@@ -541,6 +552,7 @@ function finalize_paystack_intent(mysqli $conn, string $reference, array $verifi
         $conn->commit();
         return [
             'already_processed' => false,
+            'requires_attention' => $needsFulfillment,
             'order_id' => $orderId
         ];
     } catch (Exception $e) {

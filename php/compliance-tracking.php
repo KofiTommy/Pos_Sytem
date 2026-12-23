@@ -261,10 +261,8 @@ function tracking_expected_cash_for_date(mysqli $conn, int $businessId, string $
              WHERE business_id = ?
                AND DATE(created_at) = ?
                AND LOWER(payment_method) IN ('cash', 'cod', 'cash_on_delivery', 'pay_on_delivery')
-               AND (
-                    payment_status = 'paid'
-                    OR status IN ('paid', 'completed', 'processing')
-               )"
+               AND payment_status = 'paid'
+               AND status NOT IN ('cancelled', 'refunded')"
         );
         $stmt->bind_param('is', $businessId, $closureDate);
         $stmt->execute();

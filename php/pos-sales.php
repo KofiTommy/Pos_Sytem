@@ -59,6 +59,10 @@ try {
     }
 
     if ($method === 'PUT') {
+        if (current_user_role() !== 'owner') {
+            http_response_code(403);
+            respond(false, 'Only the owner can edit or change the status of a sale.');
+        }
         $orderId = isset($body['order_id']) ? intval($body['order_id']) : 0;
         $customerName = isset($body['customer_name']) ? trim($body['customer_name']) : '';
         $status = isset($body['status']) ? trim($body['status']) : '';
@@ -74,13 +78,13 @@ try {
             respond(false, 'Customer name is too long');
         }
 
-        $allowedStatuses = ['pending', 'paid', 'processing', 'completed', 'cancelled', 'refunded'];
+        $allowedStatuses = ['pending', 'paid', 'processing', 'completed', 'cancelled', 'refunded', 'paid_attention'];
         if (!in_array($status, $allowedStatuses, true)) {
             respond(false, 'Invalid status');
         }
 
         $currentStmt = $conn->prepare(
-            "SELECT id, customer_name, status, notes
+            "SELECT id, customer_name, status, payment_status, payment_method, notes
              FROM orders
              WHERE id = ? AND business_id = ?
              LIMIT 1"
@@ -92,9 +96,18 @@ try {
         if (!$current) {
             respond(false, 'Sale not found');
         }
+        if (($current['status'] === 'paid_attention' && $status !== 'paid_attention')
+            || ($current['status'] !== 'paid_attention' && $status === 'paid_attention')) {
+            respond(false, 'Use Allocate Stock for a paid order needing fulfilment. Contact the customer separately if a refund is required.');
+        }
+        if ($current['payment_method'] === 'paystack' && $current['payment_status'] !== 'paid' && in_array($status, ['paid', 'processing', 'completed'], true)) {
+            respond(false, 'Gateway payment must be verified before confirming this order.');
+        }
+        $paymentStatus = (string)$current['payment_status'];
+        if ($status === 'paid' && $current['payment_method'] !== 'paystack') $paymentStatus = 'paid';
 
-        $stmt = $conn->prepare("UPDATE orders SET customer_name = ?, status = ?, notes = ? WHERE id = ? AND business_id = ?");
-        $stmt->bind_param('sssii', $customerName, $status, $notes, $orderId, $businessId);
+        $stmt = $conn->prepare("UPDATE orders SET customer_name = ?, status = ?, notes = ?, payment_status = ? WHERE id = ? AND business_id = ?");
+        $stmt->bind_param('ssssii', $customerName, $status, $notes, $paymentStatus, $orderId, $businessId);
         $stmt->execute();
         $stmt->close();
 
@@ -139,7 +152,7 @@ try {
         $conn->begin_transaction();
         try {
             $orderStmt = $conn->prepare(
-                "SELECT id, customer_name, status, payment_status, total
+                "SELECT id, customer_name, status, payment_status, payment_method, total
                  FROM orders
                  WHERE id = ? AND business_id = ?
                  FOR UPDATE"
@@ -151,6 +164,7 @@ try {
             if (!$order) {
                 throw new Exception('Sale not found');
             }
+            if ($order['payment_method'] === 'paystack') throw new Exception('Gateway orders must be retained for payment reconciliation.');
 
             $itemsStmt = $conn->prepare("SELECT product_id, product_name, quantity FROM order_items WHERE order_id = ? AND business_id = ?");
             $itemsStmt->bind_param('ii', $orderId, $businessId);
@@ -301,6 +315,11 @@ try {
     $endDate = $endDateObj->format('Y-m-d');
     $rangeStart = $startDate . ' 00:00:00';
     $rangeEnd = (clone $endDateObj)->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+    $attentionFilter = !empty($_GET['attention']) ? " AND status = 'paid_attention'" : '';
+    if ($attentionFilter !== '') {
+        $rangeStart = '1970-01-01 00:00:00';
+        $rangeEnd = '9999-12-31 23:59:59';
+    }
     $limit = isset($_GET['limit']) ? intval($_GET['limit']) : 100;
     if ($limit <= 0) {
         $limit = 100;
@@ -313,7 +332,7 @@ try {
                                    COUNT(oi.id) AS item_count
                             FROM orders o
                             LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.business_id = o.business_id
-                            WHERE o.business_id = ? AND o.created_at >= ? AND o.created_at < ?
+                            WHERE o.business_id = ? AND o.created_at >= ? AND o.created_at < ?{$attentionFilter}
                             GROUP BY o.id, o.customer_name, o.total, o.status, o.payment_method, o.payment_status, o.payment_reference, o.staff_user_id, o.staff_username, o.created_at
                             ORDER BY o.id DESC
                             LIMIT ?");
@@ -327,9 +346,9 @@ try {
     }
     $stmt->close();
 
-    $sumStmt = $conn->prepare("SELECT COUNT(*) AS orders_count, COALESCE(SUM(total), 0) AS gross_total
+    $sumStmt = $conn->prepare("SELECT COUNT(*) AS orders_count, COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS gross_total
                                FROM orders
-                               WHERE business_id = ? AND created_at >= ? AND created_at < ?");
+                               WHERE business_id = ? AND created_at >= ? AND created_at < ?{$attentionFilter}");
     $sumStmt->bind_param('iss', $businessId, $rangeStart, $rangeEnd);
     $sumStmt->execute();
     $summaryResult = $sumStmt->get_result();

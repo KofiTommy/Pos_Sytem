@@ -288,7 +288,7 @@ try {
         "SELECT
             COUNT(*) AS orders_count,
             COALESCE(SUM(total), 0) AS gross_sales,
-            COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total ELSE 0 END), 0) AS paid_sales
+            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS paid_sales
          FROM orders
          WHERE created_at >= ? AND created_at < ?"
     );
@@ -300,7 +300,7 @@ try {
     $pendingStmt = $conn->prepare(
         "SELECT
             COUNT(*) AS pending_orders_count,
-            COALESCE(SUM(total), 0) AS pending_orders_value
+            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS pending_orders_value
          FROM orders
          WHERE status = 'pending' AND created_at >= ? AND created_at < ?"
     );
@@ -415,7 +415,7 @@ try {
                 business_id,
                 COUNT(*) AS orders_count,
                 COALESCE(SUM(total), 0) AS gross_sales,
-                COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total ELSE 0 END), 0) AS paid_sales,
+                COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS paid_sales,
                 COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders,
                 COALESCE(SUM(CASE WHEN status = 'pending' THEN total ELSE 0 END), 0) AS pending_value,
                 COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders,
@@ -551,7 +551,7 @@ try {
             DATE(created_at) AS metric_day,
             COUNT(*) AS orders_count,
             COALESCE(SUM(total), 0) AS gross_sales,
-            COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total ELSE 0 END), 0) AS paid_sales
+            COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status NOT IN ('cancelled', 'refunded') THEN total ELSE 0 END), 0) AS paid_sales
          FROM orders
          WHERE created_at >= ? AND created_at < ?
          GROUP BY DATE(created_at)
